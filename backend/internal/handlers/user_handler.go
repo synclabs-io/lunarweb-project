@@ -63,15 +63,7 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.SetCookie(w, &http.Cookie{
-		Name:     "session_token",
-		Value:    result.Token,
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   h.opts.CookieSecure,
-		SameSite: http.SameSiteLaxMode,
-		MaxAge:   int(h.opts.SessionTTL / time.Second),
-		Expires:  time.Now().Add(h.opts.SessionTTL),
-	})
+	response.SetSessionCookie(w, result.Token, h.opts.SessionTTL, h.opts.CookieSecure)
+
 	response.SendJSON(w, http.StatusOK, params_handler.LoginResponse{UserID: result.UserID, Role: result.Role})
 }
