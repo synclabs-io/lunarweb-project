@@ -1,7 +1,23 @@
 version: "3"
+dotenv: [".env"]
 tasks:
+  infra:up:
+    desc: Start local PostgreSQL Redis and Kafka
+    cmds:
+      - docker compose up -d --wait
+      - docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --create --if-not-exists --topic "${KAFKA_TOPIC:-signing_requests}" --partitions 1 --replication-factor 1 --config max.message.bytes=20971520
+  generate:
+    desc: Generate PostgreSQL queries with sqlc
+    cmd: sqlc generate
+  migrate:up:
+    desc: Apply goose migrations
+    cmd: GOOSE_DRIVER=postgres GOOSE_DBSTRING="$DATABASE_URL" goose -dir migrations up
+  migrate:status:
+    desc: Show goose migration status
+    cmd: GOOSE_DRIVER=postgres GOOSE_DBSTRING="$DATABASE_URL" goose -dir migrations status
   run:
     desc: Run API
+    deps: [migrate:up]
     cmd: go run ./cmd/api
   test:
     desc: Run tests
