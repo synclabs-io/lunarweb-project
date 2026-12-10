@@ -14,6 +14,14 @@ import (
 func Map(err error) (int, string) {
 	var apiError *onec.APIError
 	switch {
+	case errors.Is(err, domain_errors.ErrAssignmentNotFound):
+		return http.StatusNotFound, "assignment not found"
+	case errors.Is(err, domain_errors.ErrAssignmentConflict), errors.Is(err, domain_errors.ErrChallengeExpired):
+		return http.StatusConflict, "assignment or signing challenge conflict"
+	case errors.Is(err, domain_errors.ErrInvalidSignature):
+		return http.StatusUnprocessableEntity, "invalid signature"
+	case errors.Is(err, domain_errors.ErrSignatureUnavailable):
+		return http.StatusServiceUnavailable, "signature verification unavailable"
 	case errors.Is(err, domain_errors.ErrUnauthenticated):
 		return http.StatusUnauthorized, "session is missing or expired"
 	case errors.Is(err, domain_errors.ErrForbidden):
@@ -22,8 +30,10 @@ func Map(err error) (int, string) {
 		return http.StatusBadRequest, "invalid request"
 	case errors.Is(err, domain_errors.ErrRequestNotFound):
 		return http.StatusNotFound, "request not found"
-	case errors.Is(err, onec.ErrInvalidCredentials), errors.Is(err, domain_errors.ErrUserNotFound):
+	case errors.Is(err, domain_errors.ErrInvalidCredentials), errors.Is(err, domain_errors.ErrUserNotFound):
 		return http.StatusUnauthorized, "invalid credentials"
+	case errors.Is(err, domain_errors.ErrAccountConflict):
+		return http.StatusConflict, "account already exists with different credentials"
 	case errors.Is(err, domain_errors.ErrUserInactive):
 		return http.StatusForbidden, "employee is inactive"
 	case errors.Is(err, context.DeadlineExceeded):
