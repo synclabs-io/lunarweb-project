@@ -154,6 +154,14 @@ func signingAdministrator(actor params_service.RequestActor) bool {
 	return actor.Role == "admin" && err == nil && id != uuid.Nil
 }
 
+func signingContentSuffix(a entities.Assignment) string {
+	content := fmt.Sprintf("\nНазначение 1С: %s\nДокумент 1С: %s\nРедакция: %s (%s)\n\n%s\n\n%s", a.ExternalID, a.DocumentID, a.Revision, a.RevisionID, a.Title, a.Body)
+	if a.PDFSHA256 != "" {
+		content += "\nPDF: " + a.PDFName + "\nSHA-256: " + strings.ToUpper(a.PDFSHA256)
+	}
+	return content
+}
+
 func (s *AssignmentService) Challenge(ctx context.Context, actor params_service.RequestActor, id string) (entities.SigningChallenge, error) {
 	if !signingAdministrator(actor) {
 		return entities.SigningChallenge{}, domain_errors.ErrForbidden
@@ -170,10 +178,7 @@ func (s *AssignmentService) Challenge(ctx context.Context, actor params_service.
 	}
 	challengeID := value_objects.GenerateIDv7().String()
 	content := "Подписание документа\nАдминистратор: " + actor.UserID + "\nСотрудник: " + a.EmployeeNumber + "\nЗапрос подписания: " + challengeID
-	if a.PDFSHA256 != "" {
-		content += "\nPDF: " + a.PDFName + "\nSHA-256 PDF: " + a.PDFSHA256
-	}
-	content += fmt.Sprintf("\nНазначение 1С: %s\nДокумент 1С: %s\nРедакция: %s (%s)\n\n%s\n\n%s", a.ExternalID, a.DocumentID, a.Revision, a.RevisionID, a.Title, a.Body)
+	content += signingContentSuffix(a)
 	if utf8.RuneCountInString(content) > 210000 {
 		return entities.SigningChallenge{}, domain_errors.ErrInvalidRequest
 	}
@@ -219,7 +224,7 @@ func (s *AssignmentService) Sign(ctx context.Context, actor params_service.Reque
 	if err != nil {
 		return params_service.SigningReceipt{}, err
 	}
-	if challenge.ExternalID != a.ExternalID || challenge.UserID != actor.UserID || !challenge.ExpiresAt.After(time.Now()) || challenge.Content != proof.SignedContent {
+	if challenge.ExternalID != a.ExternalID || challenge.UserID != actor.UserID || !challenge.ExpiresAt.After(time.Now()) || challenge.Content != proof.SignedContent || !strings.HasSuffix(challenge.Content, signingContentSuffix(a)) {
 		return params_service.SigningReceipt{}, domain_errors.ErrChallengeExpired
 	}
 	if err := s.verifier.Verify(ctx, params_service.SignatureVerifyParams{SignerID: params_service.AdministratorSigner, Thumbprint: thumb, Signature: signature, Content: challenge.Content}); err != nil {
