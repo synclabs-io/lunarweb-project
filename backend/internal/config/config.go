@@ -12,16 +12,21 @@ import (
 )
 
 type Config struct {
-	HTTP    HTTPConfig    `envPrefix:"HTTP_"`
-	Redis   RedisConfig   `envPrefix:"REDIS_"`
-	OneC    OneCConfig    `envPrefix:"ONEC_"`
-	Session SessionConfig `envPrefix:"SESSION_"`
-	Log     LogConfig     `envPrefix:"LOG_"`
-	Admin   AdminConfig   `envPrefix:"ADMIN_"`
+	Kafka       KafkaConfig       `envPrefix:"KAFKA_"`
+	Signature   SignatureConfig   `envPrefix:"SIGNATURE_"`
+	HTTP        HTTPConfig        `envPrefix:"HTTP_"`
+	Redis       RedisConfig       `envPrefix:"REDIS_"`
+	OneC        OneCConfig        `envPrefix:"ONEC_"`
+	Session     SessionConfig     `envPrefix:"SESSION_"`
+	Log         LogConfig         `envPrefix:"LOG_"`
+	Admin       AdminConfig       `envPrefix:"ADMIN_"`
+	Database    DatabaseConfig    `envPrefix:"DATABASE_"`
+	Integration IntegrationConfig `envPrefix:"INTEGRATION_"`
 }
 
 type HTTPConfig struct {
-	Addr string `env:"ADDR,notEmpty" envDefault:":8080"`
+	Addr           string   `env:"ADDR,notEmpty" envDefault:":8080"`
+	AllowedOrigins []string `env:"ALLOWED_ORIGINS" envDefault:"http://localhost:5173,http://127.0.0.1:5173"`
 }
 
 type RedisConfig struct {
@@ -36,8 +41,18 @@ type RedisConfig struct {
 }
 
 type OneCConfig struct {
-	BaseURL string        `env:"BASE_URL,required,notEmpty"`
-	Timeout time.Duration `env:"TIMEOUT" envDefault:"5s"`
+	BaseURL       string        `env:"BASE_URL,required,notEmpty"`
+	Timeout       time.Duration `env:"TIMEOUT" envDefault:"5s"`
+	Token         string        `env:"TOKEN,required,notEmpty"`
+	CheckEmployee bool          `env:"CHECK_EMPLOYEE" envDefault:"false"`
+}
+
+type DatabaseConfig struct {
+	URL string `env:"URL,required,notEmpty"`
+}
+
+type IntegrationConfig struct {
+	Token string `env:"TOKEN,required,notEmpty"`
 }
 
 type SessionConfig struct {
@@ -72,6 +87,9 @@ func Load() (*Config, error) {
 }
 
 func (c Config) validate() error {
+	if c.Kafka.Enabled && (len(c.Kafka.Brokers) == 0 || c.Kafka.MaxBytes <= 0) {
+		return errors.New("Kafka brokers and positive max bytes are required")
+	}
 	for _, setting := range []struct {
 		name  string
 		value time.Duration
@@ -87,4 +105,17 @@ func (c Config) validate() error {
 		}
 	}
 	return nil
+}
+
+type KafkaConfig struct {
+	Enabled  bool     `env:"ENABLED" envDefault:"true"`
+	Brokers  []string `env:"BROKERS" envDefault:"127.0.0.1:9092"`
+	Topic    string   `env:"TOPIC,notEmpty" envDefault:"signing_requests"`
+	Group    string   `env:"GROUP,notEmpty" envDefault:"lunarweb-backend"`
+	MaxBytes int32    `env:"MAX_BYTES" envDefault:"20971520"`
+}
+
+type SignatureConfig struct {
+	Binary       string            `env:"OPENSSL_BINARY,notEmpty" envDefault:"openssl"`
+	Certificates map[string]string `env:"CERTIFICATES"`
 }
