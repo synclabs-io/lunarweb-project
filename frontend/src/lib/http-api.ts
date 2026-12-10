@@ -161,21 +161,6 @@ export const httpApi: PortalApi = {
         "Сервер подтвердил другое назначение. Обновите страницу.",
       );
   },
-  async assign(input) {
-    return z
-      .object({ created: z.number().int().nonnegative() })
-      .parse(await request("/assignments", "POST", input)).created;
-  },
-  async savePerson(input, id) {
-    await request(
-      id ? `/people/${encodeURIComponent(id)}` : "/people",
-      id ? "PATCH" : "POST",
-      input,
-    );
-  },
-  async patchPerson(id, patch) {
-    await request(`/people/${encodeURIComponent(id)}`, "PATCH", patch);
-  },
   async material(id) {
     return materialSchema.parse(
       await request(`/assignments/${encodeURIComponent(id)}/document`),

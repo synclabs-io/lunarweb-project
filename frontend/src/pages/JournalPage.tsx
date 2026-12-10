@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
-import { Badge, CellLabel, Notice, SelectField } from "../components/ui";
+import { Badge, CellLabel, SelectField } from "../components/ui";
 import {
   downloadFile,
   formatDate,
@@ -16,7 +15,6 @@ export function JournalPage() {
   const [status, setStatus] = useState("all");
   const [revision, setRevision] = useState("all");
   const [department, setDepartment] = useState("all");
-  const location = useLocation();
   if (!data) return null;
   const filtered =
     status !== "all" || revision !== "all" || department !== "all";
@@ -38,17 +36,11 @@ export function JournalPage() {
           </p>
           <h1>Журнал ознакомлений</h1>
           <p className="muted">
-            Контролируйте назначения, сроки и подтверждения сотрудников.
+            Контролируйте назначения, сроки и подтверждения сотрудников. Новые
+            назначения создаются в 1С.
           </p>
         </div>
-        <Link
-          className="primary inline-flex items-center justify-center"
-          to="/assign"
-        >
-          Новое назначение
-        </Link>
       </div>
-      {location.state?.notice && <Notice>{location.state.notice}</Notice>}
       <div className="journal-controls">
         <div className="filter-fields">
           <SelectField

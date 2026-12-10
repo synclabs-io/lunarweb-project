@@ -60,25 +60,12 @@ export type Material = z.infer<typeof materialSchema>;
 export type Assignment = z.infer<typeof assignmentSchema>;
 export type Session = z.infer<typeof sessionSchema>;
 export type Snapshot = z.infer<typeof snapshotSchema>;
-export type PersonInput = Pick<
-  Person,
-  "name" | "login" | "position" | "department" | "employeeNumber"
->;
 export type Status = "overdue" | "soon" | "pending" | "signed";
-export type AssignmentInput = {
-  document: string;
-  revision: string;
-  due: string;
-  people: string[];
-};
 export interface PortalApi {
   session(): Promise<Session | null>;
   snapshot(): Promise<Snapshot>;
   login(login: string, password: string): Promise<Session>;
   logout(): Promise<void>;
   sign(id: string): Promise<void>;
-  assign(input: AssignmentInput): Promise<number>;
-  savePerson(input: PersonInput, id?: string): Promise<void>;
-  patchPerson(id: string, patch: { removed: boolean }): Promise<void>;
   material(id: string): Promise<Material>;
 }

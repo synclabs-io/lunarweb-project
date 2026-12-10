@@ -28,11 +28,6 @@ const JournalPage = lazy(() =>
     default: module.JournalPage,
   })),
 );
-const AssignPage = lazy(() =>
-  import("./pages/AssignPage").then((module) => ({
-    default: module.AssignPage,
-  })),
-);
 const PeoplePage = lazy(() =>
   import("./pages/PeoplePage").then((module) => ({
     default: module.PeoplePage,
@@ -47,10 +42,7 @@ const navigation: Record<
     { path: "/documents", label: "Мои документы", icon: "▤" },
     { path: "/history", label: "История", icon: "↺" },
   ],
-  specialist: [
-    { path: "/journal", label: "Журнал ознакомлений", icon: "▤" },
-    { path: "/assign", label: "Новое назначение", icon: "+" },
-  ],
+  specialist: [{ path: "/journal", label: "Журнал ознакомлений", icon: "▤" }],
   admin: [
     { path: "/documents", label: "Документы на подпись", icon: "▤" },
     { path: "/history", label: "История подписания", icon: "↺" },
@@ -243,14 +235,6 @@ export function App() {
           element={
             <Allowed role="specialist">
               <JournalPage />
-            </Allowed>
-          }
-        />
-        <Route
-          path="/assign"
-          element={
-            <Allowed role="specialist">
-              <AssignPage />
             </Allowed>
           }
         />

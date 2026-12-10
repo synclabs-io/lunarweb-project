@@ -53,7 +53,7 @@ export default defineConfig({
         navigateFallback: "/index.html",
         navigateFallbackAllowlist: [
           /^\/$/,
-          /^\/(?:login|documents(?:\/[^/]+)?|history|journal|assign|people)\/?$/,
+          /^\/(?:login|documents(?:\/[^/]+)?|history|journal|people)\/?$/,
         ],
         runtimeCaching: [],
       },

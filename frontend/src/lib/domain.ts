@@ -1,4 +1,4 @@
-import type { Assignment, Person, Snapshot, Status } from "./types";
+import type { Assignment, Snapshot, Status } from "./types";
 
 export const statusLabels: Record<Status, string> = {
   overdue: "Просрочено",
@@ -27,24 +27,6 @@ export function formatDate(value: string) {
 }
 export function formatDateTime(value: string) {
   return `${formatDate(value)}, ${new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow" }).format(new Date(value))}`;
-}
-export function recipients(
-  state: Snapshot,
-  document: string,
-  revision: string,
-  ids: string[],
-): Person[] {
-  return state.people.filter(
-    (person) =>
-      !person.removed &&
-      ids.includes(person.id) &&
-      !state.assignments.some(
-        (a) =>
-          a.person === person.id &&
-          a.document === document &&
-          a.revision === revision,
-      ),
-  );
 }
 export function journalCsv(state: Snapshot, assignments: Assignment[]): string {
   const escape = (value: string | number) => {
