@@ -153,7 +153,7 @@ func (s *UserService) Provision(ctx context.Context, params params_service.Provi
 		if errors.Is(err, domain_errors.ErrUserNotFound) {
 			return params_service.ProvisionUserResult{}, domain_errors.ErrAccountConflict
 		}
-		if err == nil && (user.EmployeeID != params.EmployeeID || bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(params.Password)) != nil) {
+		if err == nil && user.EmployeeID != params.EmployeeID {
 			s.logger.WarnContext(ctx, "Account provisioning conflict")
 			return params_service.ProvisionUserResult{}, domain_errors.ErrAccountConflict
 		}
