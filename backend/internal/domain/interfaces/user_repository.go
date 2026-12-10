@@ -12,4 +12,5 @@ type UserRepository interface {
 	GetByLogin(ctx context.Context, login string) (entities.User, error)
 	GetByEmployeeID(ctx context.Context, employeeID string) (entities.User, error)
 	EnsureAdmin(ctx context.Context, login, passwordHash string) (string, error)
+	UpdateProfile(ctx context.Context, params params_repository.UpdateUserProfileParams) (entities.User, error)
 }

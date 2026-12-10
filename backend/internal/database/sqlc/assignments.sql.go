@@ -193,7 +193,7 @@ func (q *Queries) ListAssignments(ctx context.Context, arg ListAssignmentsParams
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, employee_id, login FROM users
+SELECT id, employee_id, login, name, department, position FROM users
 WHERE role = 'user' AND ($1::boolean OR id=$2::uuid) ORDER BY login
 `
 
@@ -206,6 +206,9 @@ type ListUsersRow struct {
 	ID         uuid.UUID
 	EmployeeID pgtype.Text
 	Login      string
+	Name       string
+	Department string
+	Position   string
 }
 
 func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error) {
@@ -217,7 +220,14 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 	var items []ListUsersRow
 	for rows.Next() {
 		var i ListUsersRow
-		if err := rows.Scan(&i.ID, &i.EmployeeID, &i.Login); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeID,
+			&i.Login,
+			&i.Name,
+			&i.Department,
+			&i.Position,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

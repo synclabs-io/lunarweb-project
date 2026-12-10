@@ -130,6 +130,19 @@ func (s *UserService) Provision(ctx context.Context, params params_service.Provi
 	if params.Login == "" || len(params.Login) > 256 || params.EmployeeID == "" || len(params.EmployeeID) > 20 || params.Password == "" || len(params.Password) > 72 {
 		return params_service.ProvisionUserResult{}, domain_errors.ErrInvalidRequest
 	}
+	for _, field := range []struct {
+		value      **string
+		allowEmpty bool
+	}{{&params.Name, false}, {&params.Department, true}, {&params.Position, true}} {
+		if *field.value == nil {
+			continue
+		}
+		value := strings.TrimSpace(**field.value)
+		if utf8.RuneCountInString(value) > 150 || strings.ContainsRune(value, 0) || (!field.allowEmpty && value == "") {
+			return params_service.ProvisionUserResult{}, domain_errors.ErrInvalidRequest
+		}
+		*field.value = &value
+	}
 	loginHash := sha256.Sum256([]byte(params.Login))
 	if s.adminEnabled && subtle.ConstantTimeCompare(loginHash[:], s.adminLoginHash[:]) == 1 {
 		s.logger.WarnContext(ctx, "Account provisioning rejected", "reason", "reserved admin login")
@@ -145,6 +158,9 @@ func (s *UserService) Provision(ctx context.Context, params params_service.Provi
 		EmployeeID:   params.EmployeeID,
 		Login:        params.Login,
 		PasswordHash: string(passwordHash),
+		Name:         params.Name,
+		Department:   params.Department,
+		Position:     params.Position,
 	})
 	created := true
 	if errors.Is(err, domain_errors.ErrAccountConflict) {
@@ -156,6 +172,12 @@ func (s *UserService) Provision(ctx context.Context, params params_service.Provi
 		if err == nil && user.EmployeeID != params.EmployeeID {
 			s.logger.WarnContext(ctx, "Account provisioning conflict")
 			return params_service.ProvisionUserResult{}, domain_errors.ErrAccountConflict
+		}
+		if err == nil && (params.Name != nil || params.Department != nil || params.Position != nil) {
+			user, err = s.users.UpdateProfile(ctx, params_user.UpdateUserProfileParams{
+				ID: user.ID, EmployeeID: params.EmployeeID, Login: params.Login,
+				Name: params.Name, Department: params.Department, Position: params.Position,
+			})
 		}
 	}
 	if err != nil {

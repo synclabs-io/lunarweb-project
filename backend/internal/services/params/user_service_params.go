@@ -27,6 +27,9 @@ type ProvisionUserParams struct {
 	EmployeeID string
 	Login      string
 	Password   string
+	Name       *string
+	Department *string
+	Position   *string
 }
 
 type ProvisionUserResult struct {

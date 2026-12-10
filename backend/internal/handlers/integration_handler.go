@@ -87,6 +87,9 @@ func (h *IntegrationHandler) ProvisionUser(w http.ResponseWriter, r *http.Reques
 		EmployeeID: params.EmployeeNumber,
 		Login:      login,
 		Password:   params.Password,
+		Name:       params.Name,
+		Department: params.Department,
+		Position:   params.Position,
 	})
 	if err != nil {
 		error_mapper.SendError(w, err)

@@ -115,7 +115,11 @@ func (h *PortalHandler) Dashboard(w http.ResponseWriter, r *http.Request) {
 	people := make(map[string]string)
 	for _, user := range users {
 		people[user.EmployeeID] = user.ID
-		result.People = append(result.People, params_handler.PersonSummary{ID: user.ID, EmployeeNumber: user.EmployeeID, Name: user.Login, Login: user.Login})
+		name := user.Name
+		if name == "" {
+			name = user.Login
+		}
+		result.People = append(result.People, params_handler.PersonSummary{ID: user.ID, EmployeeNumber: user.EmployeeID, Name: name, Login: user.Login, Department: user.Department, Position: user.Position})
 	}
 	documents := make(map[string]int)
 	for _, a := range assignments {

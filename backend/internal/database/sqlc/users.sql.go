@@ -13,10 +13,10 @@ import (
 )
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users (id, employee_id, login, password_hash)
-VALUES ($1, $2, $3, $4)
+INSERT INTO users (id, employee_id, login, password_hash, name, department, position)
+VALUES ($1, $2, $3, $4, COALESCE($5::text, ''), COALESCE($6::text, ''), COALESCE($7::text, ''))
 ON CONFLICT DO NOTHING
-RETURNING id, employee_id, login, password_hash, created_at, role
+RETURNING id, employee_id, login, password_hash, created_at, role, name, department, position
 `
 
 type CreateUserParams struct {
@@ -24,6 +24,9 @@ type CreateUserParams struct {
 	EmployeeID   pgtype.Text
 	Login        string
 	PasswordHash string
+	Name         pgtype.Text
+	Department   pgtype.Text
+	Position     pgtype.Text
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
@@ -32,6 +35,9 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		arg.EmployeeID,
 		arg.Login,
 		arg.PasswordHash,
+		arg.Name,
+		arg.Department,
+		arg.Position,
 	)
 	var i User
 	err := row.Scan(
@@ -41,6 +47,9 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.Role,
+		&i.Name,
+		&i.Department,
+		&i.Position,
 	)
 	return i, err
 }
@@ -85,7 +94,7 @@ func (q *Queries) GetUserByEmployeeID(ctx context.Context, employeeID pgtype.Tex
 }
 
 const getUserByLogin = `-- name: GetUserByLogin :one
-SELECT id, employee_id, login, password_hash, created_at, role
+SELECT id, employee_id, login, password_hash, created_at, role, name, department, position
 FROM users
 WHERE login = $1 AND role = 'user'
 `
@@ -100,6 +109,52 @@ func (q *Queries) GetUserByLogin(ctx context.Context, login string) (User, error
 		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.Role,
+		&i.Name,
+		&i.Department,
+		&i.Position,
+	)
+	return i, err
+}
+
+const updateUserProfile = `-- name: UpdateUserProfile :one
+UPDATE users
+SET name = COALESCE($1::text, name),
+    department = COALESCE($2::text, department),
+    position = COALESCE($3::text, position)
+WHERE id = $4::uuid AND employee_id = $5::text
+    AND login = $6::text AND role = 'user'
+RETURNING id, employee_id, login, password_hash, created_at, role, name, department, position
+`
+
+type UpdateUserProfileParams struct {
+	Name       pgtype.Text
+	Department pgtype.Text
+	Position   pgtype.Text
+	ID         uuid.UUID
+	EmployeeID string
+	Login      string
+}
+
+func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (User, error) {
+	row := q.db.QueryRow(ctx, updateUserProfile,
+		arg.Name,
+		arg.Department,
+		arg.Position,
+		arg.ID,
+		arg.EmployeeID,
+		arg.Login,
+	)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeID,
+		&i.Login,
+		&i.PasswordHash,
+		&i.CreatedAt,
+		&i.Role,
+		&i.Name,
+		&i.Department,
+		&i.Position,
 	)
 	return i, err
 }

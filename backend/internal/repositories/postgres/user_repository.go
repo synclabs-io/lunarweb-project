@@ -34,6 +34,9 @@ func (r *UserRepository) Create(ctx context.Context, params params_repository.Cr
 		EmployeeID:   pgtype.Text{String: params.EmployeeID, Valid: true},
 		Login:        params.Login,
 		PasswordHash: params.PasswordHash,
+		Name:         optionalProfileText(params.Name),
+		Department:   optionalProfileText(params.Department),
+		Position:     optionalProfileText(params.Position),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return entities.User{}, domain_errors.ErrAccountConflict
@@ -76,11 +79,39 @@ func (r *UserRepository) EnsureAdmin(ctx context.Context, login, passwordHash st
 	return id.String(), nil
 }
 
+func optionalProfileText(value *string) pgtype.Text {
+	if value == nil {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: *value, Valid: true}
+}
+
+func (r *UserRepository) UpdateProfile(ctx context.Context, params params_repository.UpdateUserProfileParams) (entities.User, error) {
+	id, err := uuid.Parse(params.ID)
+	if err != nil {
+		return entities.User{}, fmt.Errorf("parse user ID: %w", err)
+	}
+	user, err := r.queries.UpdateUserProfile(ctx, sqlc.UpdateUserProfileParams{
+		ID: id, EmployeeID: params.EmployeeID, Login: params.Login,
+		Name: optionalProfileText(params.Name), Department: optionalProfileText(params.Department), Position: optionalProfileText(params.Position),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return entities.User{}, domain_errors.ErrAccountConflict
+	}
+	if err != nil {
+		return entities.User{}, fmt.Errorf("update employee profile: %w", err)
+	}
+	return toUser(user), nil
+}
+
 func toUser(user sqlc.User) entities.User {
 	return entities.User{
 		ID:           user.ID.String(),
 		EmployeeID:   user.EmployeeID.String,
 		Login:        user.Login,
+		Name:         user.Name,
+		Department:   user.Department,
+		Position:     user.Position,
 		PasswordHash: user.PasswordHash,
 		CreatedAt:    user.CreatedAt.Time,
 	}

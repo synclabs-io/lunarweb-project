@@ -29,7 +29,7 @@ WHERE sqlc.arg(all_employees)::boolean OR a.employee_number=sqlc.arg(employee_nu
 ORDER BY a.created_at, a.external_id;
 
 -- name: ListUsers :many
-SELECT id, employee_id, login FROM users
+SELECT id, employee_id, login, name, department, position FROM users
 WHERE role = 'user' AND (sqlc.arg(all_employees)::boolean OR id=sqlc.arg(user_id)::uuid) ORDER BY login;
 
 -- name: LockAssignment :one

@@ -5,4 +5,16 @@ type CreateUserParams struct {
 	EmployeeID   string
 	Login        string
 	PasswordHash string
+	Name         *string
+	Department   *string
+	Position     *string
+}
+
+type UpdateUserProfileParams struct {
+	ID         string
+	EmployeeID string
+	Login      string
+	Name       *string
+	Department *string
+	Position   *string
 }

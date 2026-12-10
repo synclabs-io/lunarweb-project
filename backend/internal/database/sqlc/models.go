@@ -69,4 +69,7 @@ type User struct {
 	PasswordHash string
 	CreatedAt    pgtype.Timestamptz
 	Role         string
+	Name         string
+	Department   string
+	Position     string
 }

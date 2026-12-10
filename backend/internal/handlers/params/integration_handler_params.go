@@ -1,10 +1,13 @@
 package params_handler
 
 type ProvisionUserRequest struct {
-	EmployeeNumber string `json:"employeeNumber"`
-	Login          string `json:"login"`
-	Email          string `json:"email"`
-	Password       string `json:"password"`
+	EmployeeNumber string  `json:"employeeNumber"`
+	Login          string  `json:"login"`
+	Email          string  `json:"email"`
+	Password       string  `json:"password"`
+	Name           *string `json:"name"`
+	Department     *string `json:"department"`
+	Position       *string `json:"position"`
 }
 
 type ProvisionUserResponse struct {
