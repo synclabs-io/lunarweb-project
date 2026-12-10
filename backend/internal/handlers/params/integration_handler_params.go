@@ -12,3 +12,8 @@ type ProvisionUserResponse struct {
 	EmployeeID string `json:"employee_id"`
 	Login      string `json:"login"`
 }
+
+type EmployeeAccountResponse struct {
+	EmployeeNumber string `json:"employeeNumber"`
+	Email          string `json:"email"`
+}

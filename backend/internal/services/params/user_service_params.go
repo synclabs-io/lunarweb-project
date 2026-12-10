@@ -35,3 +35,8 @@ type ProvisionUserResult struct {
 	Login      string
 	Created    bool
 }
+
+type EmployeeAccount struct {
+	EmployeeNumber string
+	Email          string
+}

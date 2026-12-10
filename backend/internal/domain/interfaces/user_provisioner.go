@@ -8,4 +8,5 @@ import (
 
 type UserProvisioner interface {
 	Provision(ctx context.Context, params params_service.ProvisionUserParams) (params_service.ProvisionUserResult, error)
+	LookupEmployeeAccount(ctx context.Context, employeeNumber string) (params_service.EmployeeAccount, error)
 }

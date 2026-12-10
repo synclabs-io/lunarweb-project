@@ -5,11 +5,13 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	domain_errors "github.com/synclabs-io/lunarweb-project/internal/domain/errors"
 	"github.com/synclabs-io/lunarweb-project/internal/domain/interfaces"
 	"github.com/synclabs-io/lunarweb-project/internal/handlers/error_mapper"
 	params_handler "github.com/synclabs-io/lunarweb-project/internal/handlers/params"
@@ -29,15 +31,43 @@ func NewIntegrationHandler(users interfaces.UserProvisioner, token string) *Inte
 
 func (h *IntegrationHandler) RegisterRoutes(router chi.Router) {
 	router.Post("/integrations/1c/v1/employees", h.ProvisionUser)
+	router.Get("/integrations/1c/v1/employees/{employeeNumber}", h.LookupEmployeeAccount)
 }
 
-func (h *IntegrationHandler) ProvisionUser(w http.ResponseWriter, r *http.Request) {
+func (h *IntegrationHandler) authorize(w http.ResponseWriter, r *http.Request) bool {
 	w.Header().Set("Cache-Control", "no-store")
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	tokenHash := sha256.Sum256([]byte(token))
 	if !h.enabled || !ok || subtle.ConstantTimeCompare(tokenHash[:], h.tokenHash[:]) != 1 {
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		response.SendError(w, http.StatusUnauthorized, "unauthorized")
+		return false
+	}
+	return true
+}
+
+func (h *IntegrationHandler) LookupEmployeeAccount(w http.ResponseWriter, r *http.Request) {
+	if !h.authorize(w, r) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	account, err := h.users.LookupEmployeeAccount(ctx, chi.URLParam(r, "employeeNumber"))
+	if errors.Is(err, domain_errors.ErrUserNotFound) {
+		response.SendError(w, http.StatusNotFound, "employee account not found")
+		return
+	}
+	if err != nil {
+		error_mapper.SendError(w, err)
+		return
+	}
+	response.SendJSON(w, http.StatusOK, params_handler.EmployeeAccountResponse{
+		EmployeeNumber: account.EmployeeNumber, Email: account.Email,
+	})
+}
+
+func (h *IntegrationHandler) ProvisionUser(w http.ResponseWriter, r *http.Request) {
+	if !h.authorize(w, r) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)

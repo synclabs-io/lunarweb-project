@@ -55,6 +55,17 @@ func (r *UserRepository) GetByLogin(ctx context.Context, login string) (entities
 	return toUser(user), nil
 }
 
+func (r *UserRepository) GetByEmployeeID(ctx context.Context, employeeID string) (entities.User, error) {
+	user, err := r.queries.GetUserByEmployeeID(ctx, pgtype.Text{String: employeeID, Valid: true})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return entities.User{}, domain_errors.ErrUserNotFound
+	}
+	if err != nil {
+		return entities.User{}, fmt.Errorf("get employee account: %w", err)
+	}
+	return entities.User{ID: user.ID.String(), EmployeeID: user.EmployeeID.String, Login: user.Login}, nil
+}
+
 func (r *UserRepository) EnsureAdmin(ctx context.Context, login, passwordHash string) (string, error) {
 	id, err := r.queries.EnsureAdmin(ctx, sqlc.EnsureAdminParams{
 		ID: value_objects.GenerateIDv7().UUID(), Login: login, PasswordHash: passwordHash,

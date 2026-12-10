@@ -66,6 +66,24 @@ func (q *Queries) EnsureAdmin(ctx context.Context, arg EnsureAdminParams) (uuid.
 	return id, err
 }
 
+const getUserByEmployeeID = `-- name: GetUserByEmployeeID :one
+SELECT id, employee_id, login FROM users
+WHERE employee_id = $1 AND role = 'user'
+`
+
+type GetUserByEmployeeIDRow struct {
+	ID         uuid.UUID
+	EmployeeID pgtype.Text
+	Login      string
+}
+
+func (q *Queries) GetUserByEmployeeID(ctx context.Context, employeeID pgtype.Text) (GetUserByEmployeeIDRow, error) {
+	row := q.db.QueryRow(ctx, getUserByEmployeeID, employeeID)
+	var i GetUserByEmployeeIDRow
+	err := row.Scan(&i.ID, &i.EmployeeID, &i.Login)
+	return i, err
+}
+
 const getUserByLogin = `-- name: GetUserByLogin :one
 SELECT id, employee_id, login, password_hash, created_at, role
 FROM users

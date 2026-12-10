@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"unicode/utf8"
 
 	params_client "github.com/synclabs-io/lunarweb-project/internal/clients/onec/params"
 	domain_errors "github.com/synclabs-io/lunarweb-project/internal/domain/errors"
@@ -168,6 +169,17 @@ func (s *UserService) Provision(ctx context.Context, params params_service.Provi
 		Login:      user.Login,
 		Created:    created,
 	}, nil
+}
+
+func (s *UserService) LookupEmployeeAccount(ctx context.Context, employeeNumber string) (params_service.EmployeeAccount, error) {
+	if employeeNumber == "" || utf8.RuneCountInString(employeeNumber) > 20 || strings.TrimSpace(employeeNumber) != employeeNumber || strings.ContainsRune(employeeNumber, 0) {
+		return params_service.EmployeeAccount{}, domain_errors.ErrInvalidRequest
+	}
+	user, err := s.users.GetByEmployeeID(ctx, employeeNumber)
+	if err != nil {
+		return params_service.EmployeeAccount{}, fmt.Errorf("lookup employee account: %w", err)
+	}
+	return params_service.EmployeeAccount{EmployeeNumber: user.EmployeeID, Email: user.Login}, nil
 }
 
 func (s *UserService) createSession(ctx context.Context, params *params_session.SaveSessionParams) (params_service.LoginResult, error) {
