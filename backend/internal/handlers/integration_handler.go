@@ -1,0 +1,74 @@
+package handlers
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/synclabs-io/lunarweb-project/internal/domain/interfaces"
+	"github.com/synclabs-io/lunarweb-project/internal/handlers/error_mapper"
+	params_handler "github.com/synclabs-io/lunarweb-project/internal/handlers/params"
+	"github.com/synclabs-io/lunarweb-project/internal/handlers/response"
+	params_service "github.com/synclabs-io/lunarweb-project/internal/services/params"
+)
+
+type IntegrationHandler struct {
+	users     interfaces.UserProvisioner
+	tokenHash [sha256.Size]byte
+	enabled   bool
+}
+
+func NewIntegrationHandler(users interfaces.UserProvisioner, token string) *IntegrationHandler {
+	return &IntegrationHandler{users: users, tokenHash: sha256.Sum256([]byte(token)), enabled: token != ""}
+}
+
+func (h *IntegrationHandler) RegisterRoutes(router chi.Router) {
+	router.Post("/integrations/1c/v1/employees", h.ProvisionUser)
+}
+
+func (h *IntegrationHandler) ProvisionUser(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	tokenHash := sha256.Sum256([]byte(token))
+	if !h.enabled || !ok || subtle.ConstantTimeCompare(tokenHash[:], h.tokenHash[:]) != 1 {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		response.SendError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	defer r.Body.Close()
+	var params params_handler.ProvisionUserRequest
+	if err := json.NewDecoder(r.Body).Decode(&params); err != nil {
+		error_mapper.SendRequestError(w, err)
+		return
+	}
+	login := params.Login
+	if strings.TrimSpace(login) == "" {
+		login = params.Email
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	user, err := h.users.Provision(ctx, params_service.ProvisionUserParams{
+		EmployeeID: params.EmployeeNumber,
+		Login:      login,
+		Password:   params.Password,
+	})
+	if err != nil {
+		error_mapper.SendError(w, err)
+		return
+	}
+	status := http.StatusOK
+	if user.Created {
+		status = http.StatusCreated
+	}
+	response.SendJSON(w, status, params_handler.ProvisionUserResponse{
+		ID:         user.UserID,
+		EmployeeID: user.EmployeeID,
+		Login:      user.Login,
+	})
+}
