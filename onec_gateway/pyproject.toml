@@ -1,0 +1,26 @@
+[project]
+name = "lunarweb-project"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "vafivafi", email = "vladvaskin7@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "aiokafka>=0.15.0",
+    "fastapi>=0.166.0",
+    "httpx>=0.29.0",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+]
+
+[project.scripts]
+lunarweb-project = "lunarweb_project:main"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+package = false
