@@ -81,6 +81,26 @@ describe("HTTP API", () => {
     );
   });
 });
+describe("offline behavior", () => {
+  it("does not send or queue mutations while offline", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await expect(
+      httpApi.assign({
+        document: "d1",
+        revision: "1",
+        due: "2026-12-20",
+        people: ["p1"],
+      }),
+    ).rejects.toThrow("Нет подключения");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("requests personal data without browser caching", async () => {
+    fetchMock.mockResolvedValue(json({}, 401));
+    await httpApi.session();
+    expect(fetchMock.mock.calls[0][1]?.cache).toBe("no-store");
+  });
+});
+
 describe("electronic signing", () => {
   it("does not send an acknowledgment without a signing provider", async () => {
     await expect(httpApi.sign("a1")).rejects.toThrow(
