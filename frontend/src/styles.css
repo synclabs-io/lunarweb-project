@@ -1557,3 +1557,52 @@ dialog .account-form-actions {
     box-shadow: none;
   }
 }
+
+html {
+  min-height: 100%;
+  scroll-padding-top: env(safe-area-inset-top);
+}
+body {
+  padding-top: env(safe-area-inset-top);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+.app-shell,
+.login-shell {
+  min-height: calc(100svh - env(safe-area-inset-top));
+}
+.content,
+.login-main {
+  padding-bottom: max(32px, env(safe-area-inset-bottom));
+}
+.pwa-toolbar {
+  @apply grid gap-2 border-b border-[#e6e5e9] bg-white px-4 py-3 text-sm text-ink;
+}
+.pwa-message {
+  @apply mx-auto flex w-full max-w-[1320px] flex-wrap items-center justify-between gap-3;
+}
+.pwa-actions {
+  @apply flex flex-wrap gap-2;
+}
+@media (display-mode: standalone) {
+  .login-shell {
+    min-height: calc(100dvh - env(safe-area-inset-top));
+  }
+}
+@media (max-width: 650px) {
+  .pwa-toolbar .primary,
+  .pwa-toolbar .secondary {
+    min-height: 44px;
+  }
+  dialog {
+    max-height: calc(
+      100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+    );
+    overflow-y: auto;
+  }
+}
+@media print {
+  .pwa-toolbar {
+    display: none;
+  }
+}

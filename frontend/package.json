@@ -11,7 +11,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
-    "format": "prettier --write src tests *.ts *.json index.html"
+    "format": "prettier --write src tests *.ts *.json index.html",
+    "test:pwa": "npm run build && node tests/pwa-build.test.mjs"
   },
   "dependencies": {
     "@radix-ui/react-select": "^2.4.4",
@@ -33,6 +34,12 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
+    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "workbox-build": {
+      "glob": "^14.0.6"
+    }
   }
 }

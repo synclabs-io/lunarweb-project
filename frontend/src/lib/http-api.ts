@@ -46,11 +46,16 @@ async function request(
   method = "GET",
   body?: unknown,
 ): Promise<unknown> {
+  if (!navigator.onLine)
+    throw new Error(
+      "Нет подключения к интернету. Повторите действие после восстановления соединения.",
+    );
   let response: Response;
   try {
     response = await fetch(base + path, {
       method,
       credentials: "include",
+      cache: "no-store",
       signal: AbortSignal.timeout(15000),
       headers: {
         Accept: "application/json",
