@@ -48,7 +48,7 @@ class KafkaProducer:
         cfg = get_kafka_settings()
         async with asyncio.timeout(cfg.KAFKA_SEND_TIMEOUT):
             await self._producer.send_and_wait(
-                topic or cfg.KAFKA_TOPIC_ACKNOWLEDGMENTS,
+                topic or cfg.KAFKA_TOPIC_SIGNING_REQUESTS,
                 value=event.model_dump(mode="json"),
                 key=key.encode("utf-8"),
             )

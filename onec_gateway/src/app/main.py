@@ -1,5 +1,6 @@
 import hmac
 import logging
+import sqlite3
 from contextlib import asynccontextmanager
 from typing import Annotated
 from uuid import UUID
@@ -7,10 +8,11 @@ from uuid import UUID
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Response
 
-from src.config.kafka_broker import get_kafka_settings, get_onec_settings, get_webhook_settings
-from src.infrastructure.file.file_service import OneCProtocolError, files
+from src.config.kafka_broker import get_kafka_settings, get_storage_settings, get_webhook_settings
+from src.infrastructure.file.file_service import OneCNotConfigured, OneCProtocolError, files
 from src.infrastructure.kafka.kafka_service import kafka
-from src.schemas.events import AcknowledgmentEvent, EmployeeLookup, EmployeeStatus, SigningRequestEvent
+from src.infrastructure.storage.assignment_store import AssignmentStore, Conflict
+from src.schemas.events import Assignment, Confirmation, EmployeeLookup, EmployeeStatus
 
 log = logging.getLogger(__name__)
 
@@ -18,7 +20,7 @@ log = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     get_webhook_settings()
-    get_onec_settings()
+    store().start()
     files.start()
     try:
         await kafka.start()
@@ -33,6 +35,10 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="1C Integration Service", lifespan=lifespan)
 
 
+def store() -> AssignmentStore:
+    return AssignmentStore(get_storage_settings().ASSIGNMENTS_DB)
+
+
 async def check_token(authorization: Annotated[str | None, Header()] = None):
     expected = get_webhook_settings().WEBHOOK_TOKEN.get_secret_value()
     supplied = authorization[7:] if authorization and authorization.startswith("Bearer ") else ""
@@ -44,35 +50,55 @@ protected = [Depends(check_token)]
 prefix = "/integrations/1c/v1"
 
 
-async def publish(event, topic: str):
+@app.exception_handler(sqlite3.Error)
+async def storage_error(request, exc):
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=503, content={"detail": "assignment storage unavailable"})
+
+
+@app.post(prefix + "/assignments", status_code=202, dependencies=protected)
+async def receive_assignment(event: Assignment):
     try:
-        await kafka.send(event, key=str(event.external_document_id), topic=topic)
-    except Exception:
-        log.warning("Kafka delivery failed", exc_info=False)
-        raise HTTPException(503, "kafka delivery unconfirmed; retry the same event") from None
-    return {"status": "accepted"}
+        delivered = store().accept(event)
+    except Conflict as exc:
+        raise HTTPException(409, str(exc)) from None
+    if not delivered:
+        try:
+            await kafka.send(event, key=str(event.externalId), topic=get_kafka_settings().KAFKA_TOPIC_SIGNING_REQUESTS)
+        except Exception:
+            log.warning("Kafka delivery unconfirmed")
+            raise HTTPException(503, "kafka delivery unconfirmed; retry the same assignment") from None
+        store().delivered(str(event.externalId))
+    return {"externalId": str(event.externalId), "status": "pending"}
 
 
-@app.post(prefix + "/acknowledgments", status_code=202, dependencies=protected)
-async def receive_acknowledgment(event: AcknowledgmentEvent):
-    return await publish(event, get_kafka_settings().KAFKA_TOPIC_ACKNOWLEDGMENTS)
+@app.get(prefix + "/assignments/{external_id}", dependencies=protected)
+async def assignment_status(external_id: UUID, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    record = store().get(str(external_id))
+    if record is None:
+        raise HTTPException(404, "assignment not found")
+    assignment, confirmation = record
+    if confirmation is not None:
+        return confirmation.model_dump(mode="json")
+    return {"externalId": str(assignment.externalId), "status": "pending"}
 
 
-@app.post(prefix + "/signing-requests", status_code=202, dependencies=protected)
-async def receive_signing_request(event: SigningRequestEvent):
-    return await publish(event, get_kafka_settings().KAFKA_TOPIC_SIGNING_REQUESTS)
-
-
-def upstream_error(exc: Exception, *, allow_not_found: bool = False):
-    if isinstance(exc, httpx.HTTPStatusError):
-        if allow_not_found and exc.response.status_code == 404:
-            return HTTPException(404, "document version not found")
-        return HTTPException(502, "1c returned an unsuccessful response")
-    if isinstance(exc, httpx.TimeoutException):
-        return HTTPException(504, "1c timeout")
-    if isinstance(exc, httpx.RequestError):
-        return HTTPException(503, "1c unavailable")
-    return HTTPException(502, "invalid response from 1c")
+@app.post(prefix + "/assignments/{external_id}/confirmation", dependencies=protected)
+async def confirm_assignment(external_id: UUID, event: Confirmation):
+    if external_id != event.externalId:
+        raise HTTPException(409, "assignment id mismatch")
+    record = store().get(str(external_id))
+    if record is None:
+        raise HTTPException(404, "assignment not found")
+    assignment, _ = record
+    if not event.signedContent.endswith(assignment.signed_suffix()):
+        raise HTTPException(409, "signed content does not match the assigned document revision")
+    try:
+        store().confirm(event)
+    except Conflict as exc:
+        raise HTTPException(409, str(exc)) from None
+    return {"status": "saved", "externalId": str(external_id)}
 
 
 @app.post(prefix + "/employees/lookup", response_model=EmployeeStatus, dependencies=protected)
@@ -80,28 +106,21 @@ async def lookup_employee(query: EmployeeLookup, response: Response):
     response.headers["Cache-Control"] = "no-store"
     try:
         return await files.lookup_employee(query.employee_id)
-    except (httpx.HTTPError, OneCProtocolError) as exc:
-        raise upstream_error(exc) from None
+    except OneCNotConfigured:
+        raise HTTPException(503, "1c OData access is not configured") from None
+    except httpx.TimeoutException:
+        raise HTTPException(504, "1c timeout") from None
+    except httpx.HTTPStatusError:
+        raise HTTPException(502, "1c returned an unsuccessful response") from None
+    except httpx.RequestError:
+        raise HTTPException(503, "1c unavailable") from None
+    except OneCProtocolError:
+        raise HTTPException(502, "invalid or ambiguous employee response from 1c") from None
 
 
-@app.post(prefix + "/acknowledgments/submit", dependencies=protected)
-async def submit_acknowledgment(event: AcknowledgmentEvent):
-    try:
-        await files.submit_acknowledgment(event)
-    except (httpx.HTTPError, OneCProtocolError) as exc:
-        raise upstream_error(exc) from None
-    return {"status": "saved"}
-
-
-@app.get(prefix + "/documents/{external_id}/versions/{version}/file", dependencies=protected)
-async def get_document_file(external_id: UUID, version: str):
-    if not version.strip() or len(version) > 256 or any(c in version for c in "/\\\x00") or version in {".", ".."}:
-        raise HTTPException(422, "invalid document version")
-    try:
-        data, media_type = await files.download(external_id, version)
-    except (httpx.HTTPError, OneCProtocolError) as exc:
-        raise upstream_error(exc, allow_not_found=True) from None
-    return Response(content=data, media_type=media_type, headers={"Cache-Control": "no-store"})
+@app.post(prefix + "/employees", dependencies=protected)
+async def provision_employee():
+    raise HTTPException(501, "synchronous account provisioning requires a backend implementation")
 
 
 @app.get("/health")
