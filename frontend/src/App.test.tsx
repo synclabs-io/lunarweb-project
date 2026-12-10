@@ -114,8 +114,9 @@ describe("portal", () => {
   });
   it("does not enable signing when a different revision is returned", async () => {
     vi.mocked(httpApi.session).mockResolvedValue({
-      role: "employee",
-      person: "p1",
+      role: "admin",
+      person: "administrator",
+      canSign: true,
     });
     vi.spyOn(httpApi, "material").mockResolvedValue({
       assignmentId: "a1",
@@ -130,7 +131,7 @@ describe("portal", () => {
       "Редакция документа не соответствует назначению",
     );
     expect(
-      screen.getByRole("button", { name: "Подписать ознакомление" }),
+      screen.getByRole("button", { name: "Подписать документ" }),
     ).toBeDisabled();
     expect(screen.queryByText("Другой текст")).not.toBeInTheDocument();
   });
@@ -139,25 +140,100 @@ describe("portal", () => {
       role: "employee",
       person: "p1",
     });
-    const material = vi
-      .spyOn(httpApi, "material")
-      .mockResolvedValue({
-        assignmentId: "a1",
-        documentId: "d1",
-        revision: "1",
-        title: "Документ из API",
-        sections: [["Раздел", "Материал из сервера"]],
-        hasFile: false,
-      });
+    const material = vi.spyOn(httpApi, "material").mockResolvedValue({
+      assignmentId: "a1",
+      documentId: "d1",
+      revision: "1",
+      title: "Документ из API",
+      sections: [["Раздел", "Материал из сервера"]],
+      hasFile: false,
+    });
     start("/documents/a1");
     expect(await screen.findByText("Материал из сервера")).toBeVisible();
     expect(material).toHaveBeenCalledWith("a1");
     expect(
-      screen.getByRole("button", { name: "Подписать ознакомление" }),
-    ).toBeEnabled();
+      screen.queryByRole("button", { name: /Подписать/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Документ подписывает администратор."),
+    ).toBeVisible();
     expect(
       screen.queryByRole("link", { name: /Открыть PDF/ }),
     ).not.toBeInTheDocument();
+  });
+  it("shows all assigned documents to an administrator", async () => {
+    vi.mocked(httpApi.session).mockResolvedValue({
+      role: "admin",
+      person: "administrator",
+      canSign: true,
+    });
+    start("/documents");
+    expect(
+      await screen.findByRole("heading", { name: "Документы на подпись" }),
+    ).toBeVisible();
+    expect(screen.getByText("Документ из API")).toBeVisible();
+    expect(screen.getByText("Сотрудник: Тестовый сотрудник")).toBeVisible();
+  });
+  it("lets the administrator sign a document assigned to an employee", async () => {
+    vi.mocked(httpApi.session).mockResolvedValue({
+      role: "admin",
+      person: "administrator",
+      canSign: true,
+    });
+    vi.spyOn(httpApi, "material").mockResolvedValue({
+      assignmentId: "a1",
+      documentId: "d1",
+      revision: "1",
+      title: "Документ из API",
+      sections: [["Раздел", "Материал из сервера"]],
+      hasFile: false,
+    });
+    const sign = vi.spyOn(httpApi, "sign").mockResolvedValue(undefined);
+    start("/documents/a1");
+    await screen.findByText("Материал из сервера");
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", { name: "Подписать документ" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Подтвердить" }));
+    expect(sign).toHaveBeenCalledWith("a1");
+    expect(
+      await screen.findByText("Документ подписан администратором."),
+    ).toBeVisible();
+  });
+  it("disables administrator signing until their certificate is configured", async () => {
+    vi.mocked(httpApi.session).mockResolvedValue({
+      role: "admin",
+      person: "administrator",
+      canSign: false,
+    });
+    vi.spyOn(httpApi, "material").mockResolvedValue({
+      assignmentId: "a1",
+      documentId: "d1",
+      revision: "1",
+      title: "Документ из API",
+      sections: [],
+      hasFile: false,
+    });
+    start("/documents/a1");
+    expect(
+      await screen.findByText("Сертификат администратора не настроен."),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Подписать документ" }),
+    ).toBeDisabled();
+  });
+  it("does not let employees open another employee's document", async () => {
+    vi.mocked(httpApi.session).mockResolvedValue({
+      role: "employee",
+      person: "other-person",
+    });
+    const material = vi.spyOn(httpApi, "material");
+    start("/documents/a1");
+    expect(
+      await screen.findByRole("heading", { name: "Документ недоступен" }),
+    ).toBeVisible();
+    expect(material).not.toHaveBeenCalled();
   });
   it("keeps the login design available when the server is unavailable", async () => {
     vi.mocked(httpApi.session).mockRejectedValue(
