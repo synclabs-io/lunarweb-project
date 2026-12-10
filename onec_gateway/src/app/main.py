@@ -1,92 +1,107 @@
 import hmac
 import logging
 from contextlib import asynccontextmanager
+from typing import Annotated
 from uuid import UUID
 
 import httpx
-from fastapi import FastAPI, Header, HTTPException, Response, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Response
 
-from src.config.kafka_broker import get_webhook_settings
-from src.infrastructure.file.file_service import files
+from src.config.kafka_broker import get_kafka_settings, get_onec_settings, get_webhook_settings
+from src.infrastructure.file.file_service import OneCProtocolError, files
 from src.infrastructure.kafka.kafka_service import kafka
-from src.schemas.events import AcknowledgmentEvent
+from src.schemas.events import AcknowledgmentEvent, EmployeeLookup, EmployeeStatus, SigningRequestEvent
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-)
 log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await kafka.start()
-    yield
-    await kafka.stop()
-    await files.close()
+    get_webhook_settings()
+    get_onec_settings()
+    files.start()
+    try:
+        await kafka.start()
+        yield
+    finally:
+        try:
+            await kafka.stop()
+        finally:
+            await files.close()
 
 
 app = FastAPI(title="1C Integration Service", lifespan=lifespan)
 
 
-def check_token(authorization: str | None):
-    expected = get_webhook_settings().WEBHOOK_TOKEN
-    if len(expected) < 32:
-        raise HTTPException(500, "misconfigured webhook token")
-    supplied = (
-        authorization[7:]
-        if authorization and authorization.startswith("Bearer ")
-        else ""
-    )
-    if not hmac.compare_digest(supplied, expected):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "unauthorized")
+async def check_token(authorization: Annotated[str | None, Header()] = None):
+    expected = get_webhook_settings().WEBHOOK_TOKEN.get_secret_value()
+    supplied = authorization[7:] if authorization and authorization.startswith("Bearer ") else ""
+    if not hmac.compare_digest(supplied.encode(), expected.encode()):
+        raise HTTPException(401, "unauthorized", headers={"WWW-Authenticate": "Bearer"})
 
 
-@app.post("/integrations/1c/v1/acknowledgments", status_code=202)
-async def receive_acknowledgment(
-    event: AcknowledgmentEvent,
-    authorization: str | None = Header(None),
-):
-    """Принимаем факт ознакомления от 1С → отправляем в Kafka."""
-    check_token(authorization)
+protected = [Depends(check_token)]
+prefix = "/integrations/1c/v1"
+
+
+async def publish(event, topic: str):
     try:
-        await kafka.send(event, key=str(event.external_document_id))
-    except RuntimeError:
-        raise HTTPException(503, "kafka producer not started")
-    except Exception as e:
-        log.error("kafka send failed: %s", e)
-        raise HTTPException(503, "kafka unavailable")
+        await kafka.send(event, key=str(event.external_document_id), topic=topic)
+    except Exception:
+        log.warning("Kafka delivery failed", exc_info=False)
+        raise HTTPException(503, "kafka delivery unconfirmed; retry the same event") from None
     return {"status": "accepted"}
 
 
-@app.get("/integrations/1c/v1/documents/{external_id}/versions/{version}/file")
-async def get_document_file(
-    external_id: str,
-    version: str,
-    authorization: str | None = Header(None),
-):
-    """Отдаём файл документа, скачанный из 1С по требованию."""
-    check_token(authorization)
+@app.post(prefix + "/acknowledgments", status_code=202, dependencies=protected)
+async def receive_acknowledgment(event: AcknowledgmentEvent):
+    return await publish(event, get_kafka_settings().KAFKA_TOPIC_ACKNOWLEDGMENTS)
 
+
+@app.post(prefix + "/signing-requests", status_code=202, dependencies=protected)
+async def receive_signing_request(event: SigningRequestEvent):
+    return await publish(event, get_kafka_settings().KAFKA_TOPIC_SIGNING_REQUESTS)
+
+
+def upstream_error(exc: Exception, *, allow_not_found: bool = False):
+    if isinstance(exc, httpx.HTTPStatusError):
+        if allow_not_found and exc.response.status_code == 404:
+            return HTTPException(404, "document version not found")
+        return HTTPException(502, "1c returned an unsuccessful response")
+    if isinstance(exc, httpx.TimeoutException):
+        return HTTPException(504, "1c timeout")
+    if isinstance(exc, httpx.RequestError):
+        return HTTPException(503, "1c unavailable")
+    return HTTPException(502, "invalid response from 1c")
+
+
+@app.post(prefix + "/employees/lookup", response_model=EmployeeStatus, dependencies=protected)
+async def lookup_employee(query: EmployeeLookup, response: Response):
+    response.headers["Cache-Control"] = "no-store"
     try:
-        doc_uuid = UUID(external_id)
-    except ValueError:
-        raise HTTPException(400, "invalid document id")
+        return await files.lookup_employee(query.employee_id)
+    except (httpx.HTTPError, OneCProtocolError) as exc:
+        raise upstream_error(exc) from None
 
+
+@app.post(prefix + "/acknowledgments/submit", dependencies=protected)
+async def submit_acknowledgment(event: AcknowledgmentEvent):
     try:
-        data = await files.download(doc_uuid, version)
-    except httpx.HTTPStatusError as e:
-        log.warning("1c returned %s for %s v%s", e.response.status_code, doc_uuid, version)
-        raise HTTPException(404, f"file not found in 1c ({e.response.status_code})")
-    except httpx.RequestError as e:
-        log.error("1c request failed: %s", e)
-        raise HTTPException(503, "1c unavailable")
+        await files.submit_acknowledgment(event)
+    except (httpx.HTTPError, OneCProtocolError) as exc:
+        raise upstream_error(exc) from None
+    return {"status": "saved"}
 
-    return Response(
-        content=data,
-        media_type="application/pdf",
-        headers={"cache-control": "private, max-age=3600"},
-    )
+
+@app.get(prefix + "/documents/{external_id}/versions/{version}/file", dependencies=protected)
+async def get_document_file(external_id: UUID, version: str):
+    if not version.strip() or len(version) > 256 or any(c in version for c in "/\\\x00") or version in {".", ".."}:
+        raise HTTPException(422, "invalid document version")
+    try:
+        data, media_type = await files.download(external_id, version)
+    except (httpx.HTTPError, OneCProtocolError) as exc:
+        raise upstream_error(exc, allow_not_found=True) from None
+    return Response(content=data, media_type=media_type, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/health")
