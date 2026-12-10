@@ -1,8 +1,7 @@
 package params_client
 
 type VerifyUserParams struct {
-	Login    string `json:"login"`
-	Password string `json:"password"`
+	EmployeeID string `json:"employee_id"`
 }
 
 type VerifyUserResult struct {
