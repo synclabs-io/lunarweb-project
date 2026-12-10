@@ -1,36 +1,53 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# DriveHack 5.0 — Ознакомление с документами
 
-## Getting Started
+Демонстрационный веб-кабинет для ознакомления сотрудников с документами по охране труда и пожарной безопасности. Проект показывает пользовательские сценарии для будущей интеграции с 1С:ЕАСУФХД.
 
-First, run the development server:
+## Запуск
+
+Нужны Node.js 20.9 или новее и Bun 1.3.13.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone https://github.com/Eureka9232/xak2626.git
+cd xak2626
+bun install --frozen-lockfile
+bun run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Откройте [http://localhost:3000](http://localhost:3000). На экране входа кнопки тестовых ролей заполняют логин и пароль.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Роль | Логин | Возможности |
+| --- | --- | --- |
+| Сотрудник | `employee`, `employee2` | Задания, сроки, просмотр PDF, тестовое подтверждение и история. |
+| Специалист | `specialist` | Назначение по редакциям, журнал, фильтры и экспорт CSV. |
+| Администратор | `admin` | Создание, редактирование, удаление и восстановление учётных записей, управление тестовой ЭП. |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Общий пароль для демонстрации — `demo`.
 
-## Learn More
+## Сценарий демонстрации
 
-To learn more about Next.js, take a look at the following resources:
+1. Войдите как `employee`, откройте «Инструкцию по пожарной безопасности», редакцию 1, и подтвердите ознакомление.
+2. Войдите как `specialist` и установите в журнале «Дату демо» на **11 декабря 2026 года**. Рядом с подтверждением первого сотрудника появится просрочка второго.
+3. Назначьте обоим редакцию 2 с более поздним сроком. В журнале отфильтруйте редакцию 1, чтобы показать сохранённую историю.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Демонстрация использует локальные данные браузера. Вход и подписание имитируются, интеграция с 1С и КриптоПро запланирована отдельно. Для связанных действий разных ролей используйте один профиль браузера и один адрес приложения.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Проверка и структура
 
-## Deploy on Vercel
+```bash
+bun run lint
+bun run build
+bun run start
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- `app/cabinet.tsx` — вход, кабинет сотрудника, назначения и журнал.
+- `app/account-admin.tsx` — управление учётными записями.
+- `app/demo-data.ts` — модель и стартовые тестовые данные.
+- `public/documents/` — демонстрационные PDF.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Стек — Next.js, React, TypeScript, Tailwind CSS, Motion и Radix UI.
+
+## Визуальные источники
+
+- Знак и логотип «Московский транспорт» взяты из [официального брендбука](https://transport.mos.ru/brandbook).
+- Референс маршрутной графики — [публикация Московского метро о навигационных стелах](https://mosmetro.ru/news/details/9345).
+- Шрифт Inter распространяется по [SIL Open Font License](public/inter-OFL.txt).
