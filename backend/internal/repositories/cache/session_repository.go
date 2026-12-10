@@ -97,3 +97,11 @@ func (r *SessionRepository) Get(ctx context.Context, token string) (params_repos
 	session.ExpiresAt = startedAt.Add(ttl.Val())
 	return session, nil
 }
+
+func (r *SessionRepository) Delete(ctx context.Context, token string) error {
+	key := "session:" + value_objects.FromRawToken(token).Hash()
+	if err := r.client.Unwrap().Del(ctx, key).Err(); err != nil {
+		return fmt.Errorf("delete session: %w", err)
+	}
+	return nil
+}
