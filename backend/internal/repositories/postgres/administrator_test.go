@@ -133,3 +133,24 @@ func TestAdministratorCannotTakeOverExistingEmployeeLogin(t *testing.T) {
 		t.Fatalf("employee credentials changed: %+v %v", employee, err)
 	}
 }
+
+func TestEmployeeAccountLookupUsesExactNumberAndDoesNotReadPassword(t *testing.T) {
+	users := NewUserRepository(administratorTestDatabase(t))
+	ctx := context.Background()
+	_, err := users.Create(ctx, params_repository.CreateUserParams{ID: uuid.NewString(), EmployeeID: "000001", Login: "employee@example.test", PasswordHash: "private-hash"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := users.EnsureAdmin(ctx, "admin", "private-admin-hash"); err != nil {
+		t.Fatal(err)
+	}
+	account, err := users.GetByEmployeeID(ctx, "000001")
+	if err != nil || account.EmployeeID != "000001" || account.Login != "employee@example.test" || account.PasswordHash != "" {
+		t.Fatalf("wrong account: %+v %v", account, err)
+	}
+	for _, missing := range []string{"1", "000002", ""} {
+		if _, err := users.GetByEmployeeID(ctx, missing); !errors.Is(err, domain_errors.ErrUserNotFound) {
+			t.Fatalf("lookup %q: %v", missing, err)
+		}
+	}
+}
