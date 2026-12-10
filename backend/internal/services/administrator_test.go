@@ -93,6 +93,53 @@ func TestAdministratorSignsEmployeeAssignment(t *testing.T) {
 	}
 }
 
+func TestPDFChallengeMatchesOneCAndPreservesSignedContent(t *testing.T) {
+	s, repo, verifier, admin := signingFixture()
+	a := &repo.assignment
+	a.PDFName = "Инструкция.pdf"
+	a.PDFSHA256 = strings.Repeat("a1b2c3d4", 8)
+	c, err := s.Challenge(context.Background(), admin, a.ExternalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := "\nНазначение 1С: " + a.ExternalID + "\nДокумент 1С: " + a.DocumentID +
+		"\nРедакция: 1 (" + a.RevisionID + ")\n\nИнструкция\n\nМатериал\nPDF: Инструкция.pdf\nSHA-256: " + strings.ToUpper(a.PDFSHA256)
+	if !strings.HasSuffix(c.Content, expected) || strings.Contains(c.Content, "SHA-256 PDF:") || strings.Count(c.Content, "\nPDF:") != 1 {
+		t.Fatalf("incompatible PDF content: %q", c.Content)
+	}
+	proof := params_service.SignatureProof{ChallengeID: c.ID, SignedContent: c.Content, Thumbprint: strings.Repeat("a", 40), SignatureBase64: "c2ln"}
+	if _, err := s.Sign(context.Background(), admin, a.ExternalID, proof); err != nil {
+		t.Fatal(err)
+	}
+	if verifier.verified.Content != c.Content || repo.confirmation.SignedContent != c.Content {
+		t.Fatal("signed text was rewritten")
+	}
+}
+
+func TestLegacyPDFChallengeRequiresNewSigningRequest(t *testing.T) {
+	s, repo, verifier, admin := signingFixture()
+	a := &repo.assignment
+	a.PDFName, a.PDFSHA256 = "Инструкция.pdf", strings.Repeat("ab", 32)
+	c, err := s.Challenge(context.Background(), admin, a.ExternalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, content := range []string{
+		strings.TrimSuffix(c.Content, "\nPDF: Инструкция.pdf\nSHA-256: "+strings.ToUpper(a.PDFSHA256)),
+		strings.Replace(c.Content, "SHA-256:", "SHA-256 PDF:", 1),
+		strings.Replace(c.Content, strings.ToUpper(a.PDFSHA256), a.PDFSHA256, 1),
+	} {
+		repo.challenge.Content = content
+		proof := params_service.SignatureProof{ChallengeID: c.ID, SignedContent: content, Thumbprint: strings.Repeat("a", 40), SignatureBase64: "c2ln"}
+		if _, err := s.Sign(context.Background(), admin, a.ExternalID, proof); !errors.Is(err, domain_errors.ErrChallengeExpired) {
+			t.Fatalf("legacy content accepted: %v", err)
+		}
+	}
+	if verifier.verified != nil || repo.confirmation != nil {
+		t.Fatal("incompatible content reached signing")
+	}
+}
+
 func TestSigningRejectsEmployeesAndInvalidAdministratorIDs(t *testing.T) {
 	for _, actor := range []params_service.RequestActor{
 		{UserID: uuid.NewString(), EmployeeID: "000001", Role: "user"},
