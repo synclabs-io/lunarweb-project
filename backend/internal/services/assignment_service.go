@@ -147,24 +147,29 @@ func (s *AssignmentService) Get(ctx context.Context, actor params_service.Reques
 	return a, nil
 }
 
-func (s *AssignmentService) CanSign(employee string) bool { return s.verifier.Available(employee) }
+func (s *AssignmentService) CanSign(signer string) bool { return s.verifier.Available(signer) }
+
+func signingAdministrator(actor params_service.RequestActor) bool {
+	id, err := uuid.Parse(actor.UserID)
+	return actor.Role == "admin" && err == nil && id != uuid.Nil
+}
 
 func (s *AssignmentService) Challenge(ctx context.Context, actor params_service.RequestActor, id string) (entities.SigningChallenge, error) {
+	if !signingAdministrator(actor) {
+		return entities.SigningChallenge{}, domain_errors.ErrForbidden
+	}
 	a, err := s.Get(ctx, actor, id)
 	if err != nil {
 		return entities.SigningChallenge{}, err
 	}
-	if actor.Role != "user" {
-		return entities.SigningChallenge{}, domain_errors.ErrForbidden
-	}
 	if a.SignedAt != nil {
 		return entities.SigningChallenge{}, domain_errors.ErrAssignmentConflict
 	}
-	if !s.verifier.Available(a.EmployeeNumber) {
+	if !s.verifier.Available(params_service.AdministratorSigner) {
 		return entities.SigningChallenge{}, domain_errors.ErrSignatureUnavailable
 	}
 	challengeID := value_objects.GenerateIDv7().String()
-	content := "Я ознакомлен\nСотрудник: " + a.EmployeeNumber + "\nЗапрос подписания: " + challengeID
+	content := "Подписание документа\nАдминистратор: " + actor.UserID + "\nСотрудник: " + a.EmployeeNumber + "\nЗапрос подписания: " + challengeID
 	if a.PDFSHA256 != "" {
 		content += "\nPDF: " + a.PDFName + "\nSHA-256 PDF: " + a.PDFSHA256
 	}
@@ -182,12 +187,12 @@ func (s *AssignmentService) Challenge(ctx context.Context, actor params_service.
 }
 
 func (s *AssignmentService) Sign(ctx context.Context, actor params_service.RequestActor, id string, proof params_service.SignatureProof) (params_service.SigningReceipt, error) {
+	if !signingAdministrator(actor) {
+		return params_service.SigningReceipt{}, domain_errors.ErrForbidden
+	}
 	a, err := s.Get(ctx, actor, id)
 	if err != nil {
 		return params_service.SigningReceipt{}, err
-	}
-	if actor.Role != "user" {
-		return params_service.SigningReceipt{}, domain_errors.ErrForbidden
 	}
 	thumb := strings.ToLower(proof.Thumbprint)
 	thumbBytes, err := hex.DecodeString(thumb)
@@ -217,7 +222,7 @@ func (s *AssignmentService) Sign(ctx context.Context, actor params_service.Reque
 	if challenge.ExternalID != a.ExternalID || challenge.UserID != actor.UserID || !challenge.ExpiresAt.After(time.Now()) || challenge.Content != proof.SignedContent {
 		return params_service.SigningReceipt{}, domain_errors.ErrChallengeExpired
 	}
-	if err := s.verifier.Verify(ctx, params_service.SignatureVerifyParams{EmployeeNumber: a.EmployeeNumber, Thumbprint: thumb, Signature: signature, Content: challenge.Content}); err != nil {
+	if err := s.verifier.Verify(ctx, params_service.SignatureVerifyParams{SignerID: params_service.AdministratorSigner, Thumbprint: thumb, Signature: signature, Content: challenge.Content}); err != nil {
 		s.logger.WarnContext(ctx, "Signature rejected", "external_id", a.ExternalID, "error", err)
 		return params_service.SigningReceipt{}, err
 	}

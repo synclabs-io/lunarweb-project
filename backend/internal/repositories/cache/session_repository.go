@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/redis/go-redis/v9"
 	"github.com/synclabs-io/lunarweb-project/internal/cache"
 	domain_errors "github.com/synclabs-io/lunarweb-project/internal/domain/errors"
@@ -92,6 +94,9 @@ func (r *SessionRepository) Get(ctx context.Context, token string) (params_repos
 		session.Role = "user"
 	}
 	if session.UserID == "" || (session.Role != "user" && session.Role != "admin") {
+		return params_repository.SessionParams{}, domain_errors.ErrUnauthenticated
+	}
+	if id, err := uuid.Parse(session.UserID); err != nil || id == uuid.Nil {
 		return params_repository.SessionParams{}, domain_errors.ErrUnauthenticated
 	}
 	session.ExpiresAt = startedAt.Add(ttl.Val())

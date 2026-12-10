@@ -2,6 +2,8 @@ package params_service
 
 import "time"
 
+const AdministratorSigner = "admin"
+
 type SignatureProof struct {
 	ChallengeID     string `json:"challengeId"`
 	SignatureBase64 string `json:"signatureBase64"`
@@ -10,10 +12,10 @@ type SignatureProof struct {
 }
 
 type SignatureVerifyParams struct {
-	EmployeeNumber string
-	Thumbprint     string
-	Signature      []byte
-	Content        string
+	SignerID   string
+	Thumbprint string
+	Signature  []byte
+	Content    string
 }
 
 type SigningReceipt struct {

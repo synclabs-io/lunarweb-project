@@ -49,11 +49,10 @@ func (h *PortalHandler) RegisterRoutes(router chi.Router) {
 	})
 }
 
-func portalSession(role, userID, token string) params_handler.PortalSession {
-	result := params_handler.PortalSession{Role: role, CSRFToken: auth.CSRFToken(token)}
+func (h *PortalHandler) portalSession(role, userID, token string) params_handler.PortalSession {
+	result := params_handler.PortalSession{Role: role, Person: userID, CSRFToken: auth.CSRFToken(token), CanSign: role == "admin" && h.assignments.CanSign(params_service.AdministratorSigner)}
 	if role == "user" {
 		result.Role = "employee"
-		result.Person = userID
 	}
 	return result
 }
@@ -78,12 +77,12 @@ func (h *PortalHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.SetSessionCookie(w, result.Token, h.opts.SessionTTL, h.opts.CookieSecure)
-	response.SendJSON(w, http.StatusOK, portalSession(result.Role, result.UserID, result.Token))
+	response.SendJSON(w, http.StatusOK, h.portalSession(result.Role, result.UserID, result.Token))
 }
 
 func (h *PortalHandler) Session(w http.ResponseWriter, r *http.Request) {
 	session := auth.Current(r.Context())
-	response.SendJSON(w, http.StatusOK, portalSession(session.Role, session.UserID, auth.Token(r.Context())))
+	response.SendJSON(w, http.StatusOK, h.portalSession(session.Role, session.UserID, auth.Token(r.Context())))
 }
 
 func (h *PortalHandler) Logout(w http.ResponseWriter, r *http.Request) {
@@ -116,7 +115,7 @@ func (h *PortalHandler) Dashboard(w http.ResponseWriter, r *http.Request) {
 	people := make(map[string]string)
 	for _, user := range users {
 		people[user.EmployeeID] = user.ID
-		result.People = append(result.People, params_handler.PersonSummary{ID: user.ID, EmployeeNumber: user.EmployeeID, Name: user.Login, Login: user.Login, Certificate: h.assignments.CanSign(user.EmployeeID)})
+		result.People = append(result.People, params_handler.PersonSummary{ID: user.ID, EmployeeNumber: user.EmployeeID, Name: user.Login, Login: user.Login})
 	}
 	documents := make(map[string]int)
 	for _, a := range assignments {

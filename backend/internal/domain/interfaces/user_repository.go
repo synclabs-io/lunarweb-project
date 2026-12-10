@@ -10,4 +10,5 @@ import (
 type UserRepository interface {
 	Create(ctx context.Context, params params_repository.CreateUserParams) (entities.User, error)
 	GetByLogin(ctx context.Context, login string) (entities.User, error)
+	EnsureAdmin(ctx context.Context, login, passwordHash string) (string, error)
 }

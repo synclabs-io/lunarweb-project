@@ -34,28 +34,28 @@ func NewOpenSSL(opts params_signature.Options) (*OpenSSL, error) {
 		return nil, fmt.Errorf("find signature verifier: %w", err)
 	}
 	v := &OpenSSL{binary: binary, certificates: make(map[string]certificate)}
-	for employee, path := range opts.Certificates {
+	for signer, path := range opts.Certificates {
 		data, err := os.ReadFile(path)
 		if err != nil {
-			return nil, fmt.Errorf("read employee certificate: %w", err)
+			return nil, fmt.Errorf("read signer certificate: %w", err)
 		}
 		block, rest := pem.Decode(data)
 		if block == nil || block.Type != "CERTIFICATE" || len(bytes.TrimSpace(rest)) != 0 {
-			return nil, fmt.Errorf("employee %s needs exactly one PEM certificate", employee)
+			return nil, fmt.Errorf("signer %s needs exactly one PEM certificate", signer)
 		}
 		hash := sha1.Sum(block.Bytes)
-		v.certificates[employee] = certificate{pem: data, thumbprint: hex.EncodeToString(hash[:])}
+		v.certificates[signer] = certificate{pem: data, thumbprint: hex.EncodeToString(hash[:])}
 	}
 	return v, nil
 }
 
-func (v *OpenSSL) Available(employee string) bool {
-	_, ok := v.certificates[employee]
+func (v *OpenSSL) Available(signer string) bool {
+	_, ok := v.certificates[signer]
 	return ok
 }
 
 func (v *OpenSSL) Verify(ctx context.Context, params params_service.SignatureVerifyParams) error {
-	cert, ok := v.certificates[params.EmployeeNumber]
+	cert, ok := v.certificates[params.SignerID]
 	if !ok {
 		return domain_errors.ErrSignatureUnavailable
 	}

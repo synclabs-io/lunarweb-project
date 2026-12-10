@@ -194,7 +194,7 @@ func (q *Queries) ListAssignments(ctx context.Context, arg ListAssignmentsParams
 
 const listUsers = `-- name: ListUsers :many
 SELECT id, employee_id, login FROM users
-WHERE $1::boolean OR id=$2::uuid ORDER BY login
+WHERE role = 'user' AND ($1::boolean OR id=$2::uuid) ORDER BY login
 `
 
 type ListUsersParams struct {
@@ -204,7 +204,7 @@ type ListUsersParams struct {
 
 type ListUsersRow struct {
 	ID         uuid.UUID
-	EmployeeID string
+	EmployeeID pgtype.Text
 	Login      string
 }
 

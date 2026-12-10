@@ -9,18 +9,19 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (id, employee_id, login, password_hash)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT DO NOTHING
-RETURNING id, employee_id, login, password_hash, created_at
+RETURNING id, employee_id, login, password_hash, created_at, role
 `
 
 type CreateUserParams struct {
 	ID           uuid.UUID
-	EmployeeID   string
+	EmployeeID   pgtype.Text
 	Login        string
 	PasswordHash string
 }
@@ -39,14 +40,36 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.Login,
 		&i.PasswordHash,
 		&i.CreatedAt,
+		&i.Role,
 	)
 	return i, err
 }
 
+const ensureAdmin = `-- name: EnsureAdmin :one
+INSERT INTO users (id, employee_id, login, password_hash, role)
+VALUES ($1, NULL, $2, $3, 'admin')
+ON CONFLICT (role) WHERE role = 'admin'
+DO UPDATE SET login = EXCLUDED.login, password_hash = EXCLUDED.password_hash
+RETURNING id
+`
+
+type EnsureAdminParams struct {
+	ID           uuid.UUID
+	Login        string
+	PasswordHash string
+}
+
+func (q *Queries) EnsureAdmin(ctx context.Context, arg EnsureAdminParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, ensureAdmin, arg.ID, arg.Login, arg.PasswordHash)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getUserByLogin = `-- name: GetUserByLogin :one
-SELECT id, employee_id, login, password_hash, created_at
+SELECT id, employee_id, login, password_hash, created_at, role
 FROM users
-WHERE login = $1
+WHERE login = $1 AND role = 'user'
 `
 
 func (q *Queries) GetUserByLogin(ctx context.Context, login string) (User, error) {
@@ -58,6 +81,7 @@ func (q *Queries) GetUserByLogin(ctx context.Context, login string) (User, error
 		&i.Login,
 		&i.PasswordHash,
 		&i.CreatedAt,
+		&i.Role,
 	)
 	return i, err
 }

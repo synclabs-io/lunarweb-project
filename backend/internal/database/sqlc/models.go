@@ -64,8 +64,9 @@ type SigningChallenge struct {
 
 type User struct {
 	ID           uuid.UUID
-	EmployeeID   string
+	EmployeeID   pgtype.Text
 	Login        string
 	PasswordHash string
 	CreatedAt    pgtype.Timestamptz
+	Role         string
 }

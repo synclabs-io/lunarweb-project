@@ -61,8 +61,16 @@ func (s *UserService) Login(ctx context.Context, params params_service.LoginPara
 			s.logger.WarnContext(ctx, "Admin login rejected")
 			return params_service.LoginResult{}, domain_errors.ErrInvalidCredentials
 		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(params.Password), bcrypt.DefaultCost)
+		if err != nil {
+			return params_service.LoginResult{}, fmt.Errorf("hash administrator password: %w", err)
+		}
+		id, err := s.users.EnsureAdmin(ctx, params.Login, string(hash))
+		if err != nil {
+			return params_service.LoginResult{}, fmt.Errorf("persist administrator: %w", err)
+		}
 		return s.createSession(ctx, &params_session.SaveSessionParams{
-			UserID:    "0",
+			UserID:    id,
 			Role:      "admin",
 			UserAgent: params.UserAgent,
 			IP:        params.IP,

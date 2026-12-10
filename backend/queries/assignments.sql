@@ -30,7 +30,7 @@ ORDER BY a.created_at, a.external_id;
 
 -- name: ListUsers :many
 SELECT id, employee_id, login FROM users
-WHERE sqlc.arg(all_employees)::boolean OR id=sqlc.arg(user_id)::uuid ORDER BY login;
+WHERE role = 'user' AND (sqlc.arg(all_employees)::boolean OR id=sqlc.arg(user_id)::uuid) ORDER BY login;
 
 -- name: LockAssignment :one
 SELECT external_id FROM assignments WHERE external_id=$1 FOR UPDATE;

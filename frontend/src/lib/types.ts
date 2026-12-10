@@ -31,7 +31,11 @@ export const assignmentSchema = z.object({
   signed: z.iso.datetime({ offset: true }).optional(),
 });
 export const sessionSchema = z
-  .object({ role: roleSchema, person: z.string().min(1).optional() })
+  .object({
+    role: roleSchema,
+    person: z.string().min(1).optional(),
+    canSign: z.boolean().optional(),
+  })
   .refine((value) => value.role !== "employee" || Boolean(value.person), {
     message: "Employee session requires a person id",
   });

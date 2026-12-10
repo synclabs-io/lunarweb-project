@@ -141,7 +141,7 @@ func (r *AssignmentRepository) ListUsers(ctx context.Context, userID string, all
 	}
 	result := make([]entities.User, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, entities.User{ID: row.ID.String(), EmployeeID: row.EmployeeID, Login: row.Login})
+		result = append(result, entities.User{ID: row.ID.String(), EmployeeID: row.EmployeeID.String, Login: row.Login})
 	}
 	return result, nil
 }

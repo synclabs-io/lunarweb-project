@@ -51,11 +51,24 @@ const navigation: Record<
     { path: "/journal", label: "Журнал ознакомлений", icon: "▤" },
     { path: "/assign", label: "Новое назначение", icon: "+" },
   ],
-  admin: [{ path: "/people", label: "Сотрудники", icon: "▤" }],
+  admin: [
+    { path: "/documents", label: "Документы на подпись", icon: "▤" },
+    { path: "/history", label: "История подписания", icon: "↺" },
+    { path: "/people", label: "Сотрудники", icon: "▤" },
+  ],
 };
-function Allowed({ role, children }: { role: Role; children: ReactNode }) {
+function Allowed({
+  role,
+  children,
+}: {
+  role: Role | Role[];
+  children: ReactNode;
+}) {
   const { session } = usePortal();
-  return session?.role === role ? (
+  return session &&
+    (Array.isArray(role)
+      ? role.includes(session.role)
+      : session.role === role) ? (
     children
   ) : (
     <Navigate to={homeFor(session?.role ?? "")} replace />
@@ -204,7 +217,7 @@ export function App() {
         <Route
           path="/documents"
           element={
-            <Allowed role="employee">
+            <Allowed role={["employee", "admin"]}>
               <DocumentsPage />
             </Allowed>
           }
@@ -212,7 +225,7 @@ export function App() {
         <Route
           path="/history"
           element={
-            <Allowed role="employee">
+            <Allowed role={["employee", "admin"]}>
               <DocumentsPage history />
             </Allowed>
           }
@@ -220,7 +233,7 @@ export function App() {
         <Route
           path="/documents/:id"
           element={
-            <Allowed role="employee">
+            <Allowed role={["employee", "admin"]}>
               <DocumentPage />
             </Allowed>
           }

@@ -10,8 +10,9 @@ export function DocumentsPage({ history = false }: { history?: boolean }) {
   const navigate = useNavigate();
   const [filter, setFilter] = useState<Status | "all">("all");
   if (!data || !session) return null;
+  const administrator = session.role === "admin";
   const assignments = data.assignments
-    .filter((a) => a.person === session.person)
+    .filter((a) => administrator || a.person === session.person)
     .sort((a, b) => a.due.localeCompare(b.due));
   const signed = assignments.filter((a) => a.signed).length;
   const pending = assignments.filter((a) => !a.signed);
@@ -23,18 +24,35 @@ export function DocumentsPage({ history = false }: { history?: boolean }) {
   return (
     <>
       <div className="page-head">
-        <h1>{history ? "История" : "Мои документы"}</h1>
+        <h1>
+          {history
+            ? "История"
+            : administrator
+              ? "Документы на подпись"
+              : "Мои документы"}
+        </h1>
         <p className="muted">
           {history
-            ? "Подтверждённые ознакомления по каждой редакции."
-            : "Документы по охране труда и пожарной безопасности."}
+            ? "Подписанные документы по каждой редакции."
+            : administrator
+              ? "Назначенные сотрудникам документы для подписания администратором."
+              : "Документы по охране труда и пожарной безопасности."}
         </p>
       </div>
       {!history && (
-        <section className="progress" aria-label="Прогресс ознакомления">
+        <section
+          className="progress"
+          aria-label={
+            administrator ? "Прогресс подписания" : "Прогресс ознакомления"
+          }
+        >
           <div className="progress-track">
             <div className="progress-meta">
-              <span>Прогресс ознакомления</span>
+              <span>
+                {administrator
+                  ? "Прогресс подписания"
+                  : "Прогресс ознакомления"}
+              </span>
               <strong>
                 {signed} из {assignments.length}
               </strong>
@@ -64,7 +82,11 @@ export function DocumentsPage({ history = false }: { history?: boolean }) {
       <section aria-labelledby="list-title">
         <div className="section-head">
           <h2 id="list-title">
-            {history ? "Завершённые документы" : "Требуют ознакомления"}{" "}
+            {history
+              ? "Завершённые документы"
+              : administrator
+                ? "Требуют подписания"
+                : "Требуют ознакомления"}{" "}
             <small>{visible.length}</small>
           </h2>
           {!history && (
@@ -130,6 +152,13 @@ export function DocumentsPage({ history = false }: { history?: boolean }) {
                     {document.area} <span>·</span> {document.code}
                   </span>
                   <strong>{document.title}</strong>
+                  {administrator && (
+                    <span className="doc-type">
+                      Сотрудник:{" "}
+                      {data.people.find((p) => p.id === assignment.person)
+                        ?.name ?? "Не указан"}
+                    </span>
+                  )}
                   <span className="doc-type">
                     Редакция {assignment.revision}
                   </span>

@@ -5,11 +5,7 @@ import { Brand, Notice } from "../components/ui";
 import { errorMessage, usePortal } from "../lib/portal";
 
 export const homeFor = (role: string) =>
-  role === "admin"
-    ? "/people"
-    : role === "specialist"
-      ? "/journal"
-      : "/documents";
+  role === "specialist" ? "/journal" : "/documents";
 export function LoginPage({ serviceError = "" }: { serviceError?: string }) {
   const { login } = usePortal();
   const navigate = useNavigate();

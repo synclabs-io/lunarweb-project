@@ -4,6 +4,7 @@ type PortalSession struct {
 	Role      string `json:"role"`
 	Person    string `json:"person,omitempty"`
 	CSRFToken string `json:"csrfToken"`
+	CanSign   bool   `json:"canSign"`
 }
 
 type PersonSummary struct {

@@ -6,6 +6,6 @@ import (
 )
 
 type SignatureVerifier interface {
-	Available(employeeNumber string) bool
+	Available(signerID string) bool
 	Verify(context.Context, params_service.SignatureVerifyParams) error
 }

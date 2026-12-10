@@ -17,13 +17,12 @@ export function DocumentPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const administrator = session?.role === "admin";
   const assignment = data?.assignments.find(
-    (a) => a.id === id && a.person === session?.person,
+    (a) => a.id === id && (administrator || a.person === session?.person),
   );
   const document = data?.documents.find((d) => d.id === assignment?.document);
-  const person = data?.people.find(
-    (p) => p.id === session?.person && !p.removed,
-  );
+  const person = data?.people.find((p) => p.id === assignment?.person);
   const back = location.state?.from === "/history" ? "/history" : "/documents";
   useEffect(() => {
     let active = true;
@@ -67,7 +66,7 @@ export function DocumentPage() {
     try {
       await mutate((api) => api.sign(assignment!.id));
       setConfirm(false);
-      setNotice("Ознакомление подтверждено.");
+      setNotice("Документ подписан администратором.");
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -92,6 +91,9 @@ export function DocumentPage() {
             {document.code} · Редакция {assignment.revision}
           </span>
           <span>До {formatDate(assignment.due)}</span>
+          {administrator && (
+            <span>Сотрудник: {person?.name ?? "Не указан"}</span>
+          )}
           <Badge assignment={assignment} today={data.today} />
         </div>
       </div>
@@ -131,32 +133,32 @@ export function DocumentPage() {
       </div>
       <div className="sign-bar">
         {assignment.signed ? (
-          <strong>
-            Ознакомление подтверждено {formatDateTime(assignment.signed)}
-          </strong>
-        ) : (
+          <strong>Документ подписан {formatDateTime(assignment.signed)}</strong>
+        ) : administrator ? (
           <>
             <p className="hint">
-              {person?.certificate
+              {session?.canSign
                 ? "Подписание электронной подписью"
-                : "ЭП не привязана. Обратитесь к администратору."}
+                : "Сертификат администратора не настроен."}
             </p>
             <button
               className="primary"
-              disabled={!person?.certificate || !material}
+              disabled={!session?.canSign || !material}
               onClick={() => {
                 setNotice("");
                 setError("");
                 setConfirm(true);
               }}
             >
-              Подписать ознакомление
+              Подписать документ
             </button>
           </>
+        ) : (
+          <p className="hint">Документ подписывает администратор.</p>
         )}
       </div>
       {confirm && (
-        <Modal title="Подтвердить ознакомление?" onClose={cancel} busy={busy}>
+        <Modal title="Подписать документ?" onClose={cancel} busy={busy}>
           <p className="muted">
             Проверьте документ и подтвердите подписание электронной подписью.
           </p>
