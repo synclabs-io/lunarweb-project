@@ -31,7 +31,7 @@ class AssignmentStore:
                 confirmation TEXT, confirmation_id TEXT UNIQUE)''')
 
     def accept(self, event: Assignment) -> bool:
-        value = event.model_dump_json()
+        value = event.model_dump_json(exclude_none=True)
         with self.connect() as db:
             db.execute("INSERT OR IGNORE INTO assignments(id, payload) VALUES (?, ?)", (str(event.externalId), value))
             row = db.execute("SELECT payload, delivered FROM assignments WHERE id=?", (str(event.externalId),)).fetchone()

@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,6 +32,23 @@ class OneCSettings(_Base):
         return value.rstrip("/")
 
 
+class BackendSettings(_Base):
+    BACKEND_BASE_URL: str | None = None
+    BACKEND_TOKEN: SecretStr = SecretStr("")
+    BACKEND_TIMEOUT: float = Field(default=2, gt=0, le=2.5)
+
+    @field_validator("BACKEND_BASE_URL")
+    @classmethod
+    def valid_url(cls, value: str | None) -> str | None:
+        return OneCSettings.valid_url(value or None)
+
+    @model_validator(mode="after")
+    def token_required(self):
+        if self.BACKEND_BASE_URL and len(self.BACKEND_TOKEN.get_secret_value()) < 32:
+            raise ValueError("BACKEND_TOKEN must contain at least 32 characters")
+        return self
+
+
 class StorageSettings(_Base):
     ASSIGNMENTS_DB: str = ".data/assignments.sqlite3"
 
@@ -58,3 +75,8 @@ def get_webhook_settings() -> WebhookSettings:
 @lru_cache()
 def get_storage_settings() -> StorageSettings:
     return StorageSettings()
+
+
+@lru_cache()
+def get_backend_settings() -> BackendSettings:
+    return BackendSettings()

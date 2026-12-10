@@ -27,7 +27,7 @@ class KafkaProducer:
             value_serializer=lambda v: json.dumps(v, ensure_ascii=False).encode("utf-8"),
             acks="all",
             enable_idempotence=True,
-            max_request_size=2 * 1024 * 1024,
+            max_request_size=16 * 1024 * 1024,
         )
         try:
             await producer.start()
@@ -49,7 +49,7 @@ class KafkaProducer:
         async with asyncio.timeout(cfg.KAFKA_SEND_TIMEOUT):
             await self._producer.send_and_wait(
                 topic or cfg.KAFKA_TOPIC_SIGNING_REQUESTS,
-                value=event.model_dump(mode="json"),
+                value=event.model_dump(mode="json", exclude_none=True),
                 key=key.encode("utf-8"),
             )
 
