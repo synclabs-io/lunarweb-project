@@ -56,14 +56,7 @@ describe("HTTP API", () => {
   });
   it("does not report missing server methods as success", async () => {
     fetchMock.mockResolvedValue(json({}, 404));
-    await expect(
-      httpApi.assign({
-        document: "d1",
-        revision: "1",
-        due: "2026-12-20",
-        people: ["p1"],
-      }),
-    ).rejects.toThrow("пока недоступна");
+    await expect(httpApi.material("a1")).rejects.toThrow("пока недоступна");
   });
   it("safely encodes assignment IDs", async () => {
     fetchMock.mockResolvedValue(
@@ -84,14 +77,7 @@ describe("HTTP API", () => {
 describe("offline behavior", () => {
   it("does not send or queue mutations while offline", async () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    await expect(
-      httpApi.assign({
-        document: "d1",
-        revision: "1",
-        due: "2026-12-20",
-        people: ["p1"],
-      }),
-    ).rejects.toThrow("Нет подключения");
+    await expect(httpApi.logout()).rejects.toThrow("Нет подключения");
     expect(fetchMock).not.toHaveBeenCalled();
   });
   it("requests personal data without browser caching", async () => {

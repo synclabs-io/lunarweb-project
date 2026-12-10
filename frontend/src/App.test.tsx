@@ -174,6 +174,59 @@ describe("portal", () => {
     expect(screen.getByText("Документ из API")).toBeVisible();
     expect(screen.getByText("Сотрудник: Тестовый сотрудник")).toBeVisible();
   });
+  it("shows employees and search without account editing actions", async () => {
+    vi.mocked(httpApi.session).mockResolvedValue({
+      role: "admin",
+      person: "administrator",
+    });
+    start("/people");
+    expect(
+      await screen.findByRole("heading", { name: "Сотрудники" }),
+    ).toBeVisible();
+    expect(screen.getByText("Тестовый сотрудник")).toBeVisible();
+    expect(screen.getByText("000001")).toBeVisible();
+    for (const name of [
+      "Добавить сотрудника",
+      "Изменить",
+      "Удалить",
+      "Восстановить",
+    ]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    const user = userEvent.setup();
+    await user.type(screen.getByRole("searchbox"), "unknown");
+    expect(screen.getByText("Сотрудники не найдены.")).toBeVisible();
+    await user.clear(screen.getByRole("searchbox"));
+    await user.type(screen.getByRole("searchbox"), "000001");
+    expect(screen.getByText("Тестовый сотрудник")).toBeVisible();
+  });
+  it("redirects the old assignment form route to the read-only journal", async () => {
+    vi.mocked(httpApi.session).mockResolvedValue({ role: "specialist" });
+    start("/assign");
+    expect(
+      await screen.findByRole("heading", { name: "Журнал ознакомлений" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("link", { name: "Новое назначение" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Назначить" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Скачать CSV" })).toBeEnabled();
+  });
+  it("redirects administrators from the old assignment form to documents", async () => {
+    vi.mocked(httpApi.session).mockResolvedValue({
+      role: "admin",
+      person: "administrator",
+    });
+    start("/assign");
+    expect(
+      await screen.findByRole("heading", { name: "Документы на подпись" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("link", { name: "Новое назначение" }),
+    ).not.toBeInTheDocument();
+  });
   it("lets the administrator sign a document assigned to an employee", async () => {
     vi.mocked(httpApi.session).mockResolvedValue({
       role: "admin",

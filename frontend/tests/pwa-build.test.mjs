@@ -91,6 +91,7 @@ test("offline navigation fallback excludes APIs and files", () => {
     "/integrations/1c/v1/employees/lookup",
     "/documents/id/file",
     "/secret.pdf",
+    "/assign",
   ])
     assert.equal(matches(path), false);
   assert.ok(handlers.has("message"));

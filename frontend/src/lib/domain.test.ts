@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { journalCsv, recipients, statusOf } from "./domain";
+import { journalCsv, statusOf } from "./domain";
 import { revisionSchema, sessionSchema } from "./types";
 import type { Assignment, Snapshot } from "./types";
 
@@ -48,24 +48,6 @@ describe("assignment status", () => {
     expect(
       statusOf({ ...assignment, signed: "2026-12-08T09:00:00Z" }, "2027-01-01"),
     ).toBe("signed"));
-});
-describe("recipients", () => {
-  it("does not reassign the same document revision", () =>
-    expect(recipients(state, "d1", "1", ["p1"])).toEqual([]));
-  it("allows a new revision", () =>
-    expect(recipients(state, "d1", "2", ["p1"])).toHaveLength(1));
-  it("excludes removed employees", () =>
-    expect(
-      recipients(
-        {
-          ...state,
-          people: state.people.map((p) => ({ ...p, removed: true })),
-        },
-        "d1",
-        "2",
-        ["p1"],
-      ),
-    ).toEqual([]));
 });
 describe("CSV export", () => {
   it("escapes formulas, quotes and delimiters", () => {
