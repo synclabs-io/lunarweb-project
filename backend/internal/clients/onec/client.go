@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/google/uuid"
 	"io"
 	"net/http"
 	"net/url"
@@ -17,16 +18,17 @@ import (
 
 const maxResponseSize = 1 << 20
 
-var ErrInvalidCredentials = errors.New("invalid credentials")
-
 type Options struct {
 	BaseURL string
 	Timeout time.Duration
+	Token   string
 }
 
 type Client struct {
 	verifyURL  string
+	baseURL    string
 	httpClient *http.Client
+	token      string
 }
 
 type APIError struct {
@@ -34,7 +36,7 @@ type APIError struct {
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("verify user API returned HTTP %d", e.StatusCode)
+	return fmt.Sprintf("gateway API returned HTTP %d", e.StatusCode)
 }
 
 func NewClient(opts Options) (*Client, error) {
@@ -53,7 +55,9 @@ func NewClient(opts Options) (*Client, error) {
 	}
 
 	return &Client{
-		verifyURL: strings.TrimRight(baseURL.String(), "/") + "/verify-user",
+		baseURL:   strings.TrimRight(baseURL.String(), "/"),
+		verifyURL: strings.TrimRight(baseURL.String(), "/") + "/integrations/1c/v1/employees/lookup",
+		token:     opts.Token,
 		httpClient: &http.Client{
 			Timeout: opts.Timeout,
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -64,8 +68,8 @@ func NewClient(opts Options) (*Client, error) {
 }
 
 func (c *Client) VerifyUser(ctx context.Context, params params_client.VerifyUserParams) (params_client.VerifyUserResult, error) {
-	if strings.TrimSpace(params.Login) == "" || params.Password == "" {
-		return params_client.VerifyUserResult{}, ErrInvalidCredentials
+	if strings.TrimSpace(params.EmployeeID) == "" {
+		return params_client.VerifyUserResult{}, errors.New("employee_id is required")
 	}
 
 	data, err := json.Marshal(params)
@@ -79,6 +83,7 @@ func (c *Client) VerifyUser(ctx context.Context, params params_client.VerifyUser
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Authorization", "Bearer "+c.token)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -86,9 +91,6 @@ func (c *Client) VerifyUser(ctx context.Context, params params_client.VerifyUser
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode == http.StatusUnauthorized {
-		return params_client.VerifyUserResult{}, ErrInvalidCredentials
-	}
 	if resp.StatusCode != http.StatusOK {
 		return params_client.VerifyUserResult{}, &APIError{StatusCode: resp.StatusCode}
 	}
@@ -105,9 +107,45 @@ func (c *Client) VerifyUser(ctx context.Context, params params_client.VerifyUser
 	if err := json.Unmarshal(body, &result); err != nil {
 		return params_client.VerifyUserResult{}, fmt.Errorf("decode verify user response: %w", err)
 	}
-	if result.Exists && result.Active && strings.TrimSpace(result.EmployeeID) == "" {
-		return params_client.VerifyUserResult{}, errors.New("verify user response is missing employee_id")
+	if result.EmployeeID != params.EmployeeID {
+		return params_client.VerifyUserResult{}, errors.New("employee lookup response does not match request")
 	}
 
 	return result, nil
+}
+
+func (c *Client) SendConfirmation(ctx context.Context, params params_client.ConfirmationParams) error {
+	externalID, err := uuid.Parse(params.ExternalID)
+	if err != nil {
+		return fmt.Errorf("invalid confirmation external ID: %w", err)
+	}
+	data, err := json.Marshal(params)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/integrations/1c/v1/assignments/"+externalID.String()+"/confirmation", bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("send confirmation: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return &APIError{StatusCode: resp.StatusCode}
+	}
+	var result struct {
+		Status     string `json:"status"`
+		ExternalID string `json:"externalId"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseSize)).Decode(&result); err != nil {
+		return err
+	}
+	if result.Status != "saved" || result.ExternalID != externalID.String() {
+		return fmt.Errorf("invalid confirmation acknowledgment")
+	}
+	return nil
 }
