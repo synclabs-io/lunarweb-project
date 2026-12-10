@@ -17,3 +17,21 @@ type AdminCredentials struct {
 	Login    string
 	Password string
 }
+
+type UserServiceOptions struct {
+	Admin         AdminCredentials
+	CheckEmployee bool
+}
+
+type ProvisionUserParams struct {
+	EmployeeID string
+	Login      string
+	Password   string
+}
+
+type ProvisionUserResult struct {
+	UserID     string
+	EmployeeID string
+	Login      string
+	Created    bool
+}
