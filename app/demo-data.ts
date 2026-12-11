@@ -1,8 +1,4 @@
-export type Role = "employee" | "specialist" | "admin";
-export type Person = { id: string; name: string; department: string; position: string; login: string; certificate: boolean; removed?: boolean };
-export type Assignment = { id: string; person: string; document: string; revision: number; due: string; signed?: string };
-export type DemoData = { today: string; people: Person[]; assignments: Assignment[] };
-export type Session = { role: Role; person?: string };
+import type { Assignment, CabinetData } from "./cabinet-api";
 
 export const accounts = [
   { role: "employee", login: "employee", label: "Сотрудник" },
@@ -34,7 +30,7 @@ export const documents = [
     ] },
 ] as const;
 
-export const demo: DemoData = {
+export const demo: Omit<CabinetData, "documents"> = {
   today: "2026-12-08",
   people: [
     { id: "anna", name: "Анна Петрова", login: "employee", department: "Эксплуатация", position: "Инженер", certificate: true },
@@ -49,27 +45,28 @@ export const demo: DemoData = {
   ],
 };
 
-export function getDocument(id: string) {
-  return documents.find((document) => document.id === id)!;
-}
-
 export function dateLabel(date: string) {
+  const value = new Date(date);
+  if (!Number.isFinite(value.getTime())) return "Дата недоступна";
   return new Intl.DateTimeFormat("ru-RU", {
     day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Moscow",
-  }).format(new Date(date)).replace(/ г\.$/, "");
+  }).format(value).replace(/ г\.$/, "");
 }
 
 export function timestampLabel(value: string) {
+  const timestamp = new Date(value);
+  if (!Number.isFinite(timestamp.getTime())) return "Дата недоступна";
   const time = new Intl.DateTimeFormat("ru-RU", {
     hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow",
-  }).format(new Date(value));
+  }).format(timestamp);
   return `${dateLabel(value)}, ${time}`;
 }
 
 export function statusOf(assignment: Assignment, today: string) {
+  if (assignment.status) return assignment.status;
   if (assignment.signed) return "signed";
-  if (assignment.due < today) return "overdue";
   const days = (Date.parse(assignment.due) - Date.parse(today)) / 86_400_000;
+  if (days < 0) return "overdue";
   return days <= 3 ? "soon" : "pending";
 }
 
